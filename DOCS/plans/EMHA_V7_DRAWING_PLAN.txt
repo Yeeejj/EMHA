@@ -1,0 +1,354 @@
+EMHA -- VERSION 7 PLAN + BUILD PROMPT (rev. 2)
+DRAWING TRAITS + WRITING TRAITS + WITHIN-PERSON CONTRAST
+(EXPLORATORY, next Deviation number)
+================================================================================
+Author : Cyrel Jane A. Edaño           Adviser : Christian V. Maderazo, MEng
+Date   : 2026-12-04                     Repo    : Yeeejj/EMHA
+Branch : feat/drawing-v7 (from main, v5 merged)
+Status : PLAN, nothing built or run
+Rev. 2 : added B3 (writing traits: baseline slope, slant, size, spacing,
+         pressure), 4 more drawing traits, and two descriptive models
+         (ridge on the score, random forest). Still ONE headline.
+Use    : Give sections 1-7 to Claude Code (Cursor) to build. Run section 8 on
+         Colab yourself. Paste the report into the Project chat for section 9.
+
+BUILD NOTES (added when the code was built, 2026-12-04; the plan text below
+is kept as written; EVALUATION_PROTOCOL.md Deviation 9 is the binding text)
+  N1  Branch: built on claude/loving-carson-0rtrkf, which merges
+      feat/signal-v5 (v5 was not merged into main; v7 reuses its ridge code).
+  N2  Deviation number: 9 (v5 is Deviation 8). v6 has no Deviation entry in
+      EVALUATION_PROTOCOL.md.
+  N3  Section 0 says v1-v6 trained on DESKEWED word and cursive crops. The
+      model-input pipeline (src/preprocessing/pipeline.py) does not deskew;
+      only the legacy src/preprocessing/run_preprocessing.py did, and no
+      v1-v6 step calls it. lr_handcrafted (v1) already measured
+      baseline_angle_deg, slant, letter height, gaps and right margin on the
+      raw crops, and drawing size, centroid, detail and empty space. The
+      Deviation text states this; v7's measurements differ in definition
+      and grouping (per hand / uppercase / cursive group, per drawing).
+  N4  Crops carry pre-printed box rules near their edges. B1 and B3 clear
+      them with handcrafted's rule (FeaturesConfig.border_band_px,
+      border_line_frac) after the Otsu mask; otherwise the lowest ink pixel
+      of every column is the box's bottom rule and the ink bounding box is
+      the whole crop.
+  N5  B1 reads the processed drawing (dark-on-white after un-inverting) and
+      measures inside the region where the resized crop was placed on the
+      canvas (PreprocessingConfig.scale_factor, canvas_size,
+      CropConfig.expected_size_px), so white canvas padding is not counted
+      as margin. B3 reads the raw crop and flattens its background with
+      src.preprocessing.pipeline.flatten_background (no rotation, no
+      deskew, no resize), as the processed drawings and handcrafted
+      features are, before the Otsu mask.
+  N6  "PCA only when > 200 dims": fit_lr takes pca as a flag; lr_v7 sets it
+      when a feature set has more than V7Config.pca_min_dims (200) columns
+      (only v7_all). Median imputation runs inside fit_lr's Pipeline (new
+      optional argument, default off, v1 unchanged), so it is refit in
+      every inner split too.
+  N7  Inner CV on the true labels inside permutation draws: fit_lr takes an
+      optional cv_labels array used only to stratify the inner folds.
+
+================================================================================
+0. STRAIGHT TALK FIRST
+================================================================================
+
+Where things stand (primary set n = 320, 174 HAPPY / 146 SAD, majority 0.544):
+
+  model                          macro-F1 [95% CI]     acc     perm. p
+  cnn_hmm_fused/fused (v1, PRIM) 0.434 [0.384, 0.486]  0.534   0.714
+  lr_embeddings/concat (v1)      0.576 [0.520, 0.630]  0.578   0.008  <- best so far
+  cnn_hmm_v2/task_order          0.480 [0.427, 0.536]  0.537   0.584
+  cnn_hmm_v3_fused/all24         0.371 [0.337, 0.410]  0.534   1.000
+  cnn_hmm_v4/top6                0.470 [0.418, 0.524]  0.550   0.667
+  ridge_v5/all_v5 (H1)           0.529 [0.475, 0.583]  0.531   0.119
+  v6 (165-respondent subset, chat run, LR only): acc 0.581, majority 0.636, p = 0.23
+
+What v1-v6 didn't try:
+  - Drawing traits from the projective-drawing literature (figure size,
+    placement, pressure, detail, empty space, line quality, symmetry).
+  - Writing traits from the graphology literature, measured directly:
+    baseline direction (rising vs falling lines), slant, letter size, word
+    spacing, pressure. Important: v1-v6 trained on DESKEWED word and
+    cursive crops, which removes baseline slope by design. v7 measures it
+    on the un-deskewed manual crops.   [see build note N3]
+  - Within-person contrast. Every model so far compared one person's
+    handwriting to everyone else's, so writing style (large between people)
+    drowns out mood (small). Contrasts like right-hand minus left-hand
+    cancel out part of each person's style.
+
+Honest expectation: 0.55-0.63 accuracy on the primary set. 0.65 is possible
+only if these features catch something v1-v6 missed. Nothing here is tuned
+toward a number.
+
+Two rules that protect the paper:
+  - v7 has ONE pre-declared headline, written into the protocol before any
+    v7 number exists. Whatever it gets is what gets reported. Adding more
+    rows does not add more chances: only the headline is a test.
+  - v7 is the last model version. No v8 because v7 missed a target.
+
+
+================================================================================
+1. WHAT V7 ADDS (three new feature blocks)
+================================================================================
+
+All features are label-free and computed per crop or per respondent, with no
+dataset-level fitting. Computed once and cached. All scans came from one
+scanner and crops are cut at the same pixel size per exercise, so absolute
+size, position and darkness values are comparable across respondents.
+
+Ink mask (B1 and B3): grayscale, dark-on-white (un-invert with the same rule
+as embeddings_handwriting.py) -> Otsu threshold per image -> ink = dark
+pixels -> remove components smaller than min_component_px (config, 10).
+A crop with no ink after cleaning gives NaN; count and log it.
+
+B1. drawing_proj -- D1, D2, D3, D4 (20 per drawing, 80 dims)
+    Input: the processed drawing crops (drawings are never deskewed:
+    skip_skew=True), paths from the crop manifest.
+      size        bbox_area_frac, bbox_w_frac, bbox_h_frac
+                  (ink bounding box vs crop area / width / height)
+      placement   centroid_x, centroid_y (0-1);
+                  margin_left, margin_right, margin_top, margin_bottom
+                  (crop edge to ink bbox, fraction of the crop side)
+      pressure    ink_dark_mean, ink_dark_std (255 - gray over ink pixels);
+                  stroke_width = 2 x median distance-transform value on the
+                  skeleton (skimage skeletonize, scipy distance_transform_edt)
+      detail      skel_len_norm (skeleton pixels / bbox diagonal);
+                  n_components; n_junctions (skeleton pixels with >= 3
+                  skeleton neighbours, 8-connectivity)
+      empty space fill_ratio (ink pixels / bbox area)
+      NEW in rev. 2:
+      line quality tremor = total outer-contour length of ink components /
+                  total convex-hull perimeter (cv2.findContours,
+                  cv2.convexHull); higher = shakier, more broken lines
+      symmetry    mirror_iou = IoU of the ink mask inside its bbox with its
+                  own left-right mirror
+      orientation principal_angle = angle of the main axis of ink pixel
+                  coordinates (second moments), degrees from horizontal
+      shading     dense_frac = share of ink pixels inside 15 x 15 windows
+                  that are more than 50% ink (window size fixed in config)
+    File: results/features/drawing_proj_v7.csv
+
+B2. contrast -- within-person contrasts from the existing handcrafted table
+    Use the per-crop numeric feature columns of
+    results/features/handcrafted_crop.csv (the columns run_baselines uses).
+    Derive cell groups from src/data/crop_manifest.ALL_CELLS; never hardcode.
+      rh_minus_lh   per word task k with both _RH and _LH cells:
+                    feature(W{k}_RH) - feature(W{k}_LH), mean over k.
+                    (All respondents are right-handed: dominant minus
+                    non-dominant hand.)
+      uc_minus_rh   same with _UC minus _RH, where both exist.
+      cs_slope      least-squares slope of each feature over CS1-CS5 in
+                    form order (1-5).
+      word_rh_slope same slope over the _RH word cells in form order.
+    Fewer than 2 pairs/points -> NaN. Count and log every NaN.
+    File: results/features/contrast_v7.csv
+
+B3. writing_graph -- NEW in rev. 2. Writing traits on the word and cursive
+    cells (all W* and CS* cells in ALL_CELLS).
+    Input: the UN-DESKEWED manual crops under DATASET/ (read-only; open
+    with read access only, never write there). Reason: preprocessing
+    deskews word and cursive crops, which erases baseline slope. If the
+    manifest does not point to the original manual crops, stop and log it
+    instead of falling back to processed crops.
+    Per crop (9 features):
+      baseline_slope_deg  for every ink column, take the lowest ink pixel;
+                          drop the top and bottom 10% of those y values
+                          (descenders); least-squares line through the
+                          rest; angle in degrees, positive = rising to the
+                          right (image y axis flipped)
+      baseline_resid      std of the residuals of that line / crop height
+                          (how wavy the line is)
+      slant_deg           the shear angle in -45..45 degrees (1-degree
+                          steps) that maximizes the sum of squared column
+                          counts of the sheared ink mask (vertical
+                          projection method); positive = right slant
+      size_med            median connected-component height / crop height
+      size_iqr            interquartile range of component heights / crop
+                          height (letter size consistency)
+      gap_med             median width of empty column runs between ink
+                          (runs shorter than 2 px ignored) / crop width
+      left_margin         first ink column / crop width
+      ink_dark_mean       mean (255 - gray) over ink pixels (pressure)
+      stroke_width        as in B1
+    Per respondent: the mean of each feature over four groups:
+      word_RH, word_LH, word_UC (word cells by suffix) and cursive (CS1-CS5)
+      -> 9 x 4 = 36 dims. Text content is fixed by the form, so the same
+      words are compared across respondents.
+    File: results/features/writing_graph_v7.csv
+
+Imputation (inside the model pipeline, fit on outer-train only): median.
+
+
+================================================================================
+2. ROWS AND THE ONE HEADLINE
+================================================================================
+
+Feature sets:
+  drawing_proj   B1                                                80 dims
+  writing_graph  B3                                                36 dims
+  contrast       B2                            4 x (handcrafted columns)
+  theory         B1 + B2 + B3
+  v7_all         theory + handcrafted participant features (as
+                 lr_handcrafted/all) + the v1 lr_embeddings/concat features
+
+Models:
+  lr_v7      run_baselines.fit_lr: StandardScaler, PCA only when > 200 dims
+             (fit_lr's rule), logistic regression, class_weight balanced,
+             C by inner 5-fold CV on outer-train only. Binary label,
+             primary-set respondents only.
+  ridge_v7   (descriptive) v5's ridge recipe, but trained on primary-set
+             outer-train only (no middle band): StandardScaler -> PCA
+             (fit_lr's rule) -> Ridge on total_score, alpha from
+             (1, 10, 100, 1e3, 1e4, 1e5) by inner 5-fold CV, inner
+             out-of-fold scores -> balanced 1-D logistic calibrator ->
+             P(SAD). Uses how far each respondent is from the cut-off.
+  rf_v7      (descriptive) RandomForestClassifier, 500 trees,
+             max_features "sqrt", min_samples_leaf 5, class_weight
+             "balanced", random_state 42. All fixed in config, NO tuning.
+             Picks up non-linear patterns LR can't.
+  fused_v7   (descriptive) equal-weight mean of P(SAD) from lr_v7/v7_all
+             and v1's cnn_hmm_fused/fused out-of-fold predictions (already
+             on disk, same folds). Weight fixed at 0.5, never tuned. Keeps
+             the CNN-HMM, the thesis's primary model, inside v7.
+
+Rows reported (all 16, in this order):
+  lr_v7    x {drawing_proj, writing_graph, contrast, theory, v7_all}
+  ridge_v7 x {drawing_proj, writing_graph, contrast, theory, v7_all}
+  rf_v7    x {drawing_proj, writing_graph, contrast, theory, v7_all}
+  fused_v7/v7_all_cnnhmm
+
+THE HEADLINE (pre-declared, only one):  lr_v7 / v7_all on the primary set.
+  Statistic: macro-F1 (same as v1-v5). Also: accuracy, balanced accuracy,
+  ROC-AUC, each with 2,000-resample bootstrap CIs (seed 42), the majority
+  baseline, per-fold numbers and the confusion matrix.
+  Permutation test: N = 1,000 (labels shuffled among outer-train
+  respondents, test labels true, permutation_seed as in
+  src/analysis/permutation.py). Accuracy p reported next to macro-F1 p.
+  Paired macro-F1 differences vs lr_embeddings/concat (v1) and
+  cnn_hmm_fused/fused (v1).
+
+Everything else is descriptive. Bootstrap CIs for all rows. Permutation
+tests (N = 1,000, labelled descriptive, Benjamini-Hochberg q reported across
+these three) only for lr_v7/drawing_proj, lr_v7/writing_graph and
+lr_v7/contrast, so the paper can say which block, if any, carried signal.
+No permutation tests for ridge_v7, rf_v7 or fused_v7.
+
+Also descriptive (for the discussion chapter):
+  - coefficients.csv: the 10 largest absolute standardized coefficients of
+    lr_v7/drawing_proj and lr_v7/writing_graph, averaged over the 5 folds.
+  - group_means.csv: mean and SD of every B1 and B3 feature for HAPPY vs SAD
+    respondents in the primary set, with Cohen's d. Purely descriptive, no
+    p-values, no feature selection from it. Lets the paper answer "do sad
+    respondents write with falling baselines / draw smaller figures?"
+
+
+================================================================================
+3. RULES (same as v3-v5 plus three)
+================================================================================
+  R1  Same folds.csv and labels.csv (SHA-256 checked as in v3's L2) and the
+      same primary set (splits.analysis_ids). preflight must print n = 320
+      (174/146) and majority 0.544, else stop.
+  R2  Features are label-free and computed per crop/respondent. No
+      threshold, constant or normaliser in B1-B3 is fit on the dataset.
+  R3  Scaler, imputer, PCA, C and alpha are fit on outer-train only.
+  R4  Threshold = config.aggregate.threshold (0.5) on P(SAD). No tuning.
+  R5  v7 writes only to v7 paths. hash_tree snapshot before, compare after.
+  R6  Nothing changes after a v7 number is seen. A bug fix is a logged
+      addendum, rerun once, both results reported.
+  R7  assert_no_leakage(train, test) in every fold; inner CV stratified on
+      the true labels (also inside permutation draws).
+  R8  The middle-band respondents are not used anywhere in v7.
+  R9  DATASET/ is opened read-only for B3. RAW scans are not touched.
+  R10 group_means.csv is written in the report step only and is never read
+      by any fit, selection or model step.
+
+
+================================================================================
+4. DEVIATION TEXT -- see EVALUATION_PROTOCOL.md section 9, Deviation 9 (the
+   committed text, with build notes N3-N7 folded in)
+================================================================================
+
+
+================================================================================
+5. CODE TO BUILD
+================================================================================
+  config.py                    V7Config (cfg.drawing_v7)
+  src/features/ink_v7.py       ink_mask, skeleton_stats, stroke_width,
+                               contour_hull_ratio
+  src/features/drawing_proj_v7.py, writing_graph_v7.py, contrast_v7.py
+  src/analysis/run_v7.py       --step snapshot | features | preflight | fit |
+                               evaluate | permutation | report | compare
+  tests/test_drawing_v7.py
+  notebooks/colab_drawing_v7.ipynb
+
+
+================================================================================
+6. BEFORE YOU RUN: CHECKS
+================================================================================
+  - pytest -q tests/test_drawing_v7.py passes.
+  - Deviation commit is older than any commit that touches real data.
+  - flake8 clean on the new files.
+  - Look at 3-4 crops with their B1/B3 numbers printed on them (a small
+    debug cell in the notebook): does the baseline line follow the
+    handwriting? Is the ink mask catching the drawing? Fixing the feature
+    code here is allowed because no v7 result exists yet. Once "fit" has
+    run, it isn't.
+
+
+================================================================================
+7. WHAT V7 DOES NOT DO (on purpose)
+================================================================================
+  No CNN fine-tuning, no new HMM, no exercise selection, no respondent
+  subset, no threshold tuning, no new folds, no middle band, no feature
+  selection on the full data, no RF tuning, no change to v1-v6 outputs.
+
+
+================================================================================
+8. RUN ON COLAB  (all CPU; check Drive free space first)
+================================================================================
+  8.1  MODE "snapshot"                  -> run_outputs/v7_checksums_before.txt
+  8.2  STEP "features"                  ~10-30 min
+  8.3  STEP "preflight"                 320 (174/146), 0.544, matching
+                                        SHA-256s, B3 paths in DATASET/.
+                                        Else stop, paste the log in chat.
+  8.4  Debug cell from section 6        eyeball the crops, then stop
+                                        touching feature code
+  8.5  STEP "fit", then "evaluate"      don't open any CSV yet
+  8.6  STEP "permutation" (N_JOBS -1)   4 LR rows x 1,000 draws
+  8.7  STEP "report"                    first time you read a v7 number.
+                                        Download EXPLORATORY_v7.txt and
+                                        both fig_v7_*.png. Change nothing.
+  8.8  MODE "compare"                   0 changed, 0 missing, 0 new outside
+                                        v7 paths.
+
+
+================================================================================
+9. HOW TO READ AND FRAME WHAT COMES OUT
+================================================================================
+  Headline above v1's 0.578 and p < 0.05
+    v7 is the best result of the study. Report it as exploratory,
+    pre-declared (Deviation 9), with its CI and majority baseline. Name the
+    top traits from coefficients.csv and group_means.csv. v1 stays the
+    primary model in the title and design; v7 is the strongest exploratory
+    finding.
+
+  Headline above chance but at or below 0.578
+    Theory-based traits carry a weak signal, about as strong as general
+    image features. Seventh line of evidence for a weak link.
+
+  Headline at chance
+    Even traits from the drawing and graphology literature and
+    style-cancelling contrasts don't separate self-reported HAPPY from SAD
+    in this sample. Same conclusion as v1-v6, from the angle most likely to
+    have found a signal.
+
+  A descriptive row (e.g. rf_v7 or ridge_v7) beats the headline
+    Report it as descriptive only. With 16 rows, one will look best by
+    chance. Don't swap it in as "the accuracy".
+
+  group_means.csv either way
+    Useful for the discussion chapter: it shows directly whether SAD
+    respondents drew smaller, darker or more off-centre figures, or wrote
+    with falling baselines, and by how much (Cohen's d).
+
+  In every case: quote the headline's accuracy WITH the 0.544 majority
+  baseline and the balanced accuracy next to it.
