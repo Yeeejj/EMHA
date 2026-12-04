@@ -442,11 +442,23 @@ def ridge_fold(X: pd.DataFrame, sets: dict, ctx: Context, fold: int, cfg=config)
     return RidgeFold(list(train), list(test), splits, inner, z_train, z_test)
 
 
-def fit_ridge(rf: RidgeFold, score: np.ndarray, sad: np.ndarray, cfg=config) -> dict:
-    """alpha by inner MSE, calibrator on inner OOF scores, final refit."""
+def fit_ridge(
+    rf: RidgeFold,
+    score: np.ndarray,
+    sad: np.ndarray,
+    cfg=config,
+    alphas=None,
+    calibrator_C: float | None = None,
+) -> dict:
+    """alpha by inner MSE, calibrator on inner OOF scores, final refit.
+
+    alphas / calibrator_C default to SignalV5Config; v7 passes its own.
+    """
     v5 = cfg.signal_v5
+    alphas = v5.ridge_alphas if alphas is None else alphas
+    calibrator_C = v5.calibrator_C if calibrator_C is None else calibrator_C
     best = None
-    for alpha in v5.ridge_alphas:
+    for alpha in alphas:
         oof = np.empty(len(score), dtype=float)
         for (tr, va), (z_tr, z_va) in zip(rf.splits, rf.inner):
             oof[va] = Ridge(alpha=alpha).fit(z_tr, score[tr]).predict(z_va)
@@ -456,7 +468,7 @@ def fit_ridge(rf: RidgeFold, score: np.ndarray, sad: np.ndarray, cfg=config) -> 
     alpha, mse, oof = best
     center, scale = float(oof.mean()), float(oof.std()) or 1.0
     calibrator = LogisticRegression(
-        C=v5.calibrator_C, class_weight="balanced", max_iter=cfg.baselines.max_iter
+        C=calibrator_C, class_weight="balanced", max_iter=cfg.baselines.max_iter
     ).fit(((oof - center) / scale)[:, None], sad.astype(int))
     ridge = Ridge(alpha=alpha).fit(rf.Z_train, score)
     test_score = ridge.predict(rf.Z_test)
