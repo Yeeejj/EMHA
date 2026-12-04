@@ -46,6 +46,15 @@ is kept as written; EVALUATION_PROTOCOL.md Deviation 9 is the binding text)
       every inner split too.
   N7  Inner CV on the true labels inside permutation draws: fit_lr takes an
       optional cv_labels array used only to stratify the inner folds.
+  N8  OPEN DECISION before fit: on synthetic crops, small marks vanish at
+      the processed scale (0.44x): dots 5-7 px across in the raw crop give
+      no ink component after the 10-px cleaning (D2 is the dots exercise).
+      V7Config.drawing_source = "raw" makes B1 read the raw drawing crops
+      (flattened, whole crop) instead. Default stays "processed" as planned;
+      if it changes, amend Deviation 9 before fit.
+  N9  --step debug writes results/drawing_v7/primary/debug_traits.png
+      (section 6 check: ink mask, B1 bbox, B3 baseline, numbers); no label
+      is read. The notebook's "prepare" mode stops after it.
 
 ================================================================================
 0. STRAIGHT TALK FIRST
