@@ -469,3 +469,81 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    features and the full questionnaire score improve that model, and
    whether it separates clearly happy from clearly sad respondents. Real
    results seen: all v1-v4 results; no v5 result exists.
+
+9. 2026-12-04 — Exploratory analysis added after all v1-v6 results were
+   seen: v7, theory-based traits and within-person contrast. Three
+   label-free feature blocks are computed once per respondent, with no
+   threshold, constant or normaliser fit on the dataset. Ink mask (B1,
+   B3): dark-on-white grayscale, Otsu threshold per image, pre-printed box
+   rules near the crop edge cleared with the handcrafted rule
+   (FeaturesConfig.border_band_px, border_line_frac), components smaller
+   than 10 px removed; a crop with no ink gives NaN, counted and logged.
+   drawing_proj (20 features per drawing exercise D1-D4, 80 dims) is
+   measured on the processed drawings (background-flattened, un-inverted,
+   never deskewed), inside the region where the resized crop sits on the
+   canvas, so canvas padding is not counted: ink bounding-box area, width
+   and height fractions, centroid x and y, four margins, ink darkness mean
+   and std, stroke width (2 x median distance transform on the skeleton),
+   skeleton length / bbox diagonal, component and junction counts, fill
+   ratio, contour-to-hull perimeter ratio, mirror IoU, principal-axis
+   angle and dense-shading share (15 x 15 windows more than 50% ink).
+   writing_graph (9 features per word and cursive crop, averaged over the
+   right-hand, left-hand and uppercase word cells and over the cursive
+   cells, 36 dims) is measured on the raw manual crops (opened read-only,
+   background-flattened as in handcrafted.py, never rotated, deskewed or
+   resized): baseline slope and residual (lowest ink pixel per column, top
+   and bottom 10% trimmed, least squares), slant by vertical-projection
+   shear search (-45..45 degrees, 1-degree steps), median and IQR of
+   component height, median gap width (empty column runs of at least
+   2 px), left margin, ink darkness and stroke width. contrast is computed
+   from the existing handcrafted crop features (results/features/
+   handcrafted_crop.csv, word and cursive feature columns): right-hand
+   minus left-hand, uppercase minus right-hand (each averaged over word
+   tasks with both cells), and least-squares slopes across the cursive and
+   the right-hand word cells in form order; fewer than 2 pairs or points
+   gives NaN. Feature sets: drawing_proj, writing_graph, contrast, theory
+   (all three) and v7_all (theory plus the lr_handcrafted/all and
+   lr_embeddings/concat features). Missing values are median-imputed
+   inside the model pipeline, fit on training respondents only. Models,
+   all on primary-set respondents only: lr_v7 (run_baselines.fit_lr, C by
+   inner 5-fold CV, PCA only for feature sets with more than 200 columns,
+   i.e. v7_all), ridge_v7 (v5's ridge on total_score with StandardScaler,
+   PCA with fit_lr's component rule, alpha from 1, 10, 100, 1e3, 1e4, 1e5
+   by inner 5-fold CV and a balanced logistic calibrator on the inner
+   out-of-fold scores), rf_v7 (random forest, 500 trees, max_features
+   sqrt, min_samples_leaf 5, class_weight balanced, random_state 42, no
+   tuning) and fused_v7 (fixed equal-weight mean of lr_v7/v7_all and v1
+   cnn_hmm_fused/fused out-of-fold P(SAD)). Inner CV folds are stratified
+   on the true labels, also inside permutation draws. Same folds.csv,
+   labels.csv, primary set, seed and 0.5 threshold as v1-v5; the middle
+   band is not used for training, testing or any statistic. One
+   pre-declared headline: lr_v7/v7_all on the primary set, statistic
+   macro-F1, with accuracy, balanced accuracy and ROC-AUC, 2,000-resample
+   bootstrap CIs (seed 42), the majority baseline, every fold, the
+   confusion matrix, a permutation test (N = 1,000; labels shuffled among
+   outer-train respondents with permutation_seed(seed, draw, fold), test
+   labels true; accuracy p reported next to macro-F1 p) and paired
+   macro-F1 differences vs lr_embeddings/concat and cnn_hmm_fused/fused.
+   All 16 rows (lr_v7, ridge_v7 and rf_v7 on the five feature sets, and
+   fused_v7/v7_all_cnnhmm) are reported; every row except the headline is
+   descriptive. lr_v7 on drawing_proj, writing_graph and contrast get
+   descriptive permutation tests (N = 1,000) with Benjamini-Hochberg q
+   across the three. Also descriptive: the 10 largest mean standardized
+   coefficients of lr_v7/drawing_proj and lr_v7/writing_graph over the 5
+   folds, and per-class mean, SD and Cohen's d of every drawing_proj and
+   writing_graph feature on the primary set (written in the report step
+   only, never read by any fit or selection). Nothing is fit, selected or
+   calibrated on outer-test respondents. v1 remains the primary model;
+   v2-v6 stay exploratory and their outputs are not changed (hash_tree
+   snapshot before and after; v7 writes only to v7 paths). v7 is the last
+   model version. Reason: v1-v6 compared respondents' handwriting and
+   drawings against each other with general image features and with
+   handcrafted features pooled per task family (lr_handcrafted already
+   included a baseline angle, slant, letter height, gap and margin for
+   word and cursive crops, and drawing size, centroid, detail and empty
+   space; no v1-v6 model input was deskewed). v7 tests whether trait
+   definitions from the projective-drawing and graphology literature,
+   measured per drawing and per hand, uppercase and cursive group, plus
+   contrasts that cancel out part of each respondent's writing style,
+   carry a signal for self-reported HAPPY vs SAD. Real results seen: all
+   v1-v6 results; no v7 result exists.
