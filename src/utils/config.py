@@ -348,6 +348,34 @@ class SelectV4Config:
 
 
 @dataclass
+class StrengthV6Config:
+    """Label-strength subset v6, EXPLORATORY and post hoc -- see
+    src/training/run_strength_v6.py. Never part of the primary claim; v1
+    stays the primary model.
+
+    label_pct is how far a respondent's answers lean toward their own label:
+    p_happy = (total_score - score_min) / (score_max - score_min), and
+    label_pct = p_happy for HAPPY, 1 - p_happy for SAD (the label_pct column
+    of the tabulation sheet). It is bookkeeping derived from the verbatim
+    total_score, like boundary_distance; labels are never changed. The
+    analysis set `analysis` keeps the qc_passed participants with
+    label_pct >= min_label_pct (the sheet's Moderate + Strong bands) and runs
+    the unchanged v1 CNN and CNN-HMM on them with the v1 folds.csv.
+    Listed in RunnerConfig.fingerprint_exclude: v6 changes no v1 result.
+    """
+
+    analysis: str = "strength60"
+    min_label_pct: float = 0.60
+    score_min: float = 24.0
+    score_max: float = 120.0
+    expected_counts: Tuple[Tuple[str, int], ...] = (("HAPPY", 105), ("SAD", 60))
+    include_drawing: bool = True
+    n_bootstrap: int = 2000
+    output_subdir: str = "strength_v6"
+    report_name: str = "EXPLORATORY_v6_cnn_hmm.txt"
+
+
+@dataclass
 class TrainingConfig:
     """Training configuration. Checkpoints are written under Config.paths.models_dir."""
 
@@ -786,6 +814,7 @@ class RunnerConfig:
         "hybrid_v2",
         "per_task_v3",
         "select_v4",
+        "strength_v6",
     )
 
 
@@ -902,6 +931,7 @@ class Config:
     hybrid_v2: HybridV2Config = field(default_factory=HybridV2Config)
     per_task_v3: PerTaskV3Config = field(default_factory=PerTaskV3Config)
     select_v4: SelectV4Config = field(default_factory=SelectV4Config)
+    strength_v6: StrengthV6Config = field(default_factory=StrengthV6Config)
     training: TrainingConfig = field(default_factory=TrainingConfig)
     cv: CVConfig = field(default_factory=CVConfig)
     aggregate: AggregateConfig = field(default_factory=AggregateConfig)

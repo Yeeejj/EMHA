@@ -53,7 +53,7 @@ FOLD_COLUMNS = (
     "in_primary_analysis",
     "outer_fold",
 )
-ANALYSES = ("primary", "full")
+ANALYSES = ("primary", "full", config.strength_v6.analysis)
 SUBSETS = ("pilot",)
 QC_PASSED = "qc_passed"
 
@@ -166,13 +166,35 @@ def inner_split(
     return inner_train, inner_val
 
 
+def label_pct(labels: pd.DataFrame, cfg=config) -> pd.Series:
+    """How far each participant leans toward their own label (0.5..1.0).
+
+    p_happy = (total_score - score_min) / (score_max - score_min);
+    label_pct = p_happy for HAPPY, 1 - p_happy for SAD. Bookkeeping from the
+    verbatim total_score (StrengthV6Config); labels are never changed.
+    Indexed by participant_id (str).
+    """
+    v6 = cfg.strength_v6
+    label_col = cfg.labeling.label_column
+    missing = {"participant_id", "total_score", label_col} - set(labels.columns)
+    if missing:
+        raise ValueError(f"labels lacks columns: {sorted(missing)}")
+    score = labels["total_score"].astype(float)
+    p_happy = (score - v6.score_min) / (v6.score_max - v6.score_min)
+    happy = labels[label_col].astype(str) == "HAPPY"
+    pct = p_happy.where(happy, 1.0 - p_happy)
+    return pd.Series(pct.to_numpy(), index=labels["participant_id"].astype(str))
+
+
 def analysis_ids(
     labels: pd.DataFrame, participants: pd.DataFrame, analysis: str
 ) -> list:
     """Participant IDs in an analysis set.
 
-    "primary" = in_primary_analysis and status qc_passed;
-    "full"    = every qc_passed participant with a label.
+    "primary"    = in_primary_analysis and status qc_passed;
+    "full"       = every qc_passed participant with a label;
+    "strength60" = qc_passed with label_pct >= StrengthV6Config.min_label_pct
+                   (exploratory v6; StrengthV6Config.analysis names it).
     """
     if analysis not in ANALYSES:
         raise ValueError(f"analysis must be one of {ANALYSES}, got {analysis!r}")
@@ -184,6 +206,11 @@ def analysis_ids(
     keep = table["participant_id"].isin(passed)
     if analysis == "primary":
         keep &= table["in_primary_analysis"]
+    elif analysis == config.strength_v6.analysis:
+        pct = label_pct(labels)
+        # tolerance so a cut-off that equals a score exactly is kept
+        strong = set(pct.index[pct >= config.strength_v6.min_label_pct - 1e-9])
+        keep &= table["participant_id"].isin(strong)
     return sorted(table.loc[keep, "participant_id"])
 
 

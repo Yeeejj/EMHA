@@ -87,6 +87,7 @@ from src.training.aggregate import aggregate_crops, fuse_task_families
 from src.training.run_baselines import PRED_COLUMNS
 from src.training.run_cnn import check_resume, run_name, shuffled_labels
 from src.training.splits import (
+    ANALYSES,
     SUBSETS,
     analysis_ids,
     assert_no_leakage,
@@ -468,7 +469,7 @@ def run(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="CNN-HMM on layer3 sequences.")
-    parser.add_argument("--analysis", choices=("primary", "full"), default="primary")
+    parser.add_argument("--analysis", choices=ANALYSES, default="primary")
     parser.add_argument("--subset", choices=SUBSETS, default=None)
     parser.add_argument("--include-drawing", action="store_true")
     parser.add_argument("--predict-middle", action="store_true")

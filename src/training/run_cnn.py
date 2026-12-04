@@ -71,6 +71,7 @@ from src.models.cnn import EmotionCNN
 from src.training.aggregate import aggregate_crops, fuse_task_families
 from src.training.run_baselines import PRED_COLUMNS
 from src.training.splits import (
+    ANALYSES,
     SUBSETS,
     analysis_ids,
     assert_no_leakage,
@@ -403,7 +404,7 @@ def _parse_folds(text: str | None) -> list | None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Fine-tuned CNN per task family.")
     parser.add_argument("--task-family", choices=FAMILIES, default=None)
-    parser.add_argument("--analysis", choices=("primary", "full"), default="primary")
+    parser.add_argument("--analysis", choices=ANALYSES, default="primary")
     parser.add_argument("--subset", choices=SUBSETS, default=None)
     parser.add_argument("--folds", default=None, help="comma-separated, e.g. 0,1")
     parser.add_argument("--backbone", choices=BACKBONES, default="resnet18")

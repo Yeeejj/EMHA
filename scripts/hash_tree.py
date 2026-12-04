@@ -11,10 +11,12 @@ times. The tree is only read; an existing snapshot file is never overwritten.
 
     python -m scripts.hash_tree snapshot ROOT --tops results models --out FILE
     python -m scripts.hash_tree compare ROOT --before FILE --tops results models
-        [--allow-new PREFIX ...]
+        [--allow-new PREFIX ...] [--allow-changed PATH ...]
 
 compare exits 1 if any file changed, went missing or appeared outside the
-allowed prefixes, else 0.
+allowed prefixes, else 0. --allow-changed lists exact paths that may change
+(e.g. results/RUN_LOG.csv, which every runner appends to); they are reported
+as changed_allowed and never fail the check.
 """
 
 from __future__ import annotations
@@ -74,6 +76,7 @@ def compare(
     before_file: Path,
     tops: list[str],
     allowed_new_prefixes: list[str],
+    allowed_changed: list[str] | None = None,
 ) -> dict[str, list[str]]:
     """Compare the tree now against a snapshot; return the sorted differences."""
     before = {
@@ -84,12 +87,17 @@ def compare(
     now = {rel: sha for rel, sha, _size in snapshot(root, tops)}
     new = sorted(set(now) - set(before))
     allowed = [p for p in new if p.startswith(tuple(allowed_new_prefixes))]
-    return {
-        "changed": sorted(p for p in before if p in now and now[p] != before[p]),
+    may_change = set(allowed_changed or [])
+    changed = sorted(p for p in before if p in now and now[p] != before[p])
+    diff = {
+        "changed": [p for p in changed if p not in may_change],
         "missing": sorted(set(before) - set(now)),
         "new_outside_allowed": [p for p in new if p not in allowed],
         "new_allowed": allowed,
     }
+    if may_change:
+        diff["changed_allowed"] = [p for p in changed if p in may_change]
+    return diff
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -104,6 +112,7 @@ def main(argv: list[str] | None = None) -> int:
     comp.add_argument("--before", type=Path, required=True)
     comp.add_argument("--tops", nargs="+", required=True)
     comp.add_argument("--allow-new", nargs="*", default=[])
+    comp.add_argument("--allow-changed", nargs="*", default=[])
     args = parser.parse_args(argv)
 
     if args.command == "snapshot":
@@ -125,7 +134,9 @@ def main(argv: list[str] | None = None) -> int:
     if not args.before.is_file():
         print(f"ERROR: {args.before} not found")
         return 1
-    diff = compare(args.root, args.before, args.tops, args.allow_new)
+    diff = compare(
+        args.root, args.before, args.tops, args.allow_new, args.allow_changed
+    )
     for key, paths in diff.items():
         print(f"{key}: {len(paths)}")
     for key in ("changed", "missing", "new_outside_allowed"):

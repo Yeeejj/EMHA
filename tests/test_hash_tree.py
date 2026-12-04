@@ -98,3 +98,14 @@ def test_snapshot_never_overwrites(tmp_path):
     (root / "results" / "final" / "extra.csv").write_text("x\n")
     assert main(["snapshot", str(root), "--tops", *TOPS, "--out", str(before)]) == 1
     assert before.read_text() == original
+
+
+def test_allow_changed_is_exact_path_only(tmp_path, capsys):
+    root, before = _snap(tmp_path)
+    (root / "models" / "cnn" / "fold_0.pt").write_bytes(b"\x00\x01\x03")
+    diff = compare(root, before, TOPS, ALLOWED, ["models/cnn/fold_0.pt"])
+    assert diff["changed"] == [] and diff["changed_allowed"] == ["models/cnn/fold_0.pt"]
+    argv = ["compare", str(root), "--before", str(before), "--tops", *TOPS]
+    assert main(argv + ["--allow-changed", "models/cnn/fold_0.pt"]) == 0
+    assert "OK" in capsys.readouterr().out
+    assert main(argv + ["--allow-changed", "models/cnn"]) == 1
