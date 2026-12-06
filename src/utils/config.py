@@ -348,6 +348,196 @@ class SelectV4Config:
 
 
 @dataclass
+class SignalV5Config:
+    """Signal boost v5, EXPLORATORY and post hoc -- see
+    src/features/embeddings_v5.py, src/training/run_signal_v5.py and
+    EVALUATION_PROTOCOL.md section 9, Deviation 8. Never part of the primary
+    claim; v1 stays the primary model.
+
+    Feature blocks (frozen, label-free, one row per crop): resnet18 (the v1
+    cache), style (channel mean and std of the ImageNet ResNet18
+    style_layers) and dinov2 (DINOv2 CLS token and mean patch token; crops
+    un-inverted when stored inverted, long side resized to
+    dinov2_long_side, padded with white to a multiple of dinov2_patch).
+    lr_v5 is fit_lr on primary outer-train participants; ridge_v5 predicts
+    total_score from all outer-train participants (middle band included)
+    and maps it to P(SAD) with a balanced 1-D logistic calibrator fit on
+    inner out-of-fold scores. Two headlines, both on ridge_v5/all_v5: H1
+    the primary set; H2 the strict group, total_score at or below the
+    strict_quantile and at or above 1 - strict_quantile of all labeled
+    participants. Listed in RunnerConfig.fingerprint_exclude: v5 changes no
+    v1 result.
+    """
+
+    analysis: str = "primary"
+    style_layers: Tuple[str, ...] = ("layer1", "layer2", "layer3")
+    dinov2_repo: str = "facebookresearch/dinov2"
+    dinov2_model: str = "dinov2_vits14"
+    dinov2_long_side: int = 434
+    dinov2_patch: int = 14
+    uninvert: bool = True
+    batch_size: int = 16
+    blocks: Tuple[str, ...] = ("resnet18", "style", "dinov2")
+    feature_sets: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+        ("resnet18", ("resnet18",)),
+        ("style", ("style",)),
+        ("dinov2", ("dinov2",)),
+        ("all_v5", ("resnet18", "style", "dinov2")),
+    )
+    models: Tuple[str, ...] = ("lr_v5", "ridge_v5")
+    ridge_alphas: Tuple[float, ...] = (1.0, 10.0, 100.0, 1e3, 1e4, 1e5)
+    inner_cv: int = 5
+    calibrator_C: float = 1.0
+    headline: Tuple[str, str] = ("ridge_v5", "all_v5")
+    strict_quantile: float = 0.25
+    strict_name: str = "strict"
+    paired_references: Tuple[Tuple[str, str], ...] = (
+        ("lr_embeddings", "concat"),
+        ("cnn_hmm_fused", "fused"),
+    )
+    extremity_distances: Tuple[float, ...] = (0.0, 3.0, 8.0, 13.0, 18.0)
+    curve_rows: Tuple[Tuple[str, str], ...] = (
+        ("ridge_v5", "all_v5"),
+        ("lr_v5", "all_v5"),
+    )
+    n_permutations: int = 200
+    alpha: float = 0.05
+    output_subdir: str = "signal_v5"
+    runs_name: str = "primary_v5"
+    report_name: str = "EXPLORATORY_v5.txt"
+    figure_prefix: str = "fig_v5_"
+
+
+@dataclass
+class V7Config:
+    """Drawing traits + writing traits + within-person contrast, v7,
+    EXPLORATORY and post hoc -- see src/features/ink_v7.py,
+    drawing_proj_v7.py, writing_graph_v7.py, contrast_v7.py,
+    src/analysis/run_v7.py and EVALUATION_PROTOCOL.md section 9, Deviation 9.
+    Never part of the primary claim; v1 stays the primary model.
+
+    Feature constants are fixed per image, never fit on the dataset:
+    min_component_px (ink components kept), shading_window /
+    shading_min_ink (dense-shading windows), slant_range_deg /
+    slant_step_deg (shear search), baseline_trim (share of lowest-ink y
+    values dropped at each end), min_gap_px (shortest gap counted),
+    frame_band_px / frame_run_px (printed border and guide-rule pieces
+    cleared from the outer band: runs >= frame_run_px parallel to the edge
+    and components wholly inside the band), line_* (text-line split for
+    B3: row-profile smoothing window, minimum peak separation and
+    prominence as fractions of the crop height and of the profile maximum,
+    and the deepest valley, as a fraction of the smaller peak, that still
+    separates two lines) and baseline_outlier_frac (one baseline refit
+    without points farther than this fraction of the crop height from the
+    first fit); build note N10.
+    Models train on primary outer-train respondents only (the middle band
+    is never used): lr_v7 is run_baselines.fit_lr with PCA only above
+    pca_min_dims columns; ridge_v7 is v5's ridge with ridge_alphas and a
+    balanced calibrator; rf_v7 is a fixed, untuned random forest; fused_v7
+    averages lr_v7/v7_all and v1 cnn_hmm_fused/fused with fused_weight.
+    drawing_source picks B1's input: "raw" (the raw crops under
+    raw-3Page, background-flattened, whole crop; chosen 2026-12-06, before
+    any v7 code read real data, because small marks such as D2's dots fall
+    under min_component_px at the processed 0.44x scale) or "processed"
+    (the plan's original choice: processed drawings, measured inside the
+    placed-crop region). One headline (lr_v7/v7_all); block_tests get
+    descriptive permutation tests with Benjamini-Hochberg q. expected_* are
+    the real primary-set counts preflight requires (skipped on synthetic
+    roots). n_bootstrap and
+    seed must equal EvalConfig.n_bootstrap and TrainingConfig.seed. Listed
+    in RunnerConfig.fingerprint_exclude: v7 changes no v1 result.
+    """
+
+    analysis: str = "primary"
+    drawing_source: str = "raw"
+    min_component_px: int = 10
+    shading_window: int = 15
+    shading_min_ink: float = 0.5
+    slant_range_deg: int = 45
+    slant_step_deg: int = 1
+    baseline_trim: float = 0.10
+    min_gap_px: int = 2
+    frame_band_px: int = 8
+    frame_run_px: int = 20
+    line_smooth_px: int = 9
+    line_min_sep_frac: float = 0.25
+    line_prominence_frac: float = 0.15
+    line_valley_frac: float = 0.35
+    baseline_outlier_frac: float = 0.15
+    blocks: Tuple[str, ...] = (
+        "drawing_proj",
+        "writing_graph",
+        "contrast",
+        "handcrafted",
+        "resnet18",
+    )
+    feature_sets: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+        ("drawing_proj", ("drawing_proj",)),
+        ("writing_graph", ("writing_graph",)),
+        ("contrast", ("contrast",)),
+        ("theory", ("drawing_proj", "writing_graph", "contrast")),
+        (
+            "v7_all",
+            ("drawing_proj", "writing_graph", "contrast", "handcrafted", "resnet18"),
+        ),
+    )
+    trait_blocks: Tuple[str, ...] = ("drawing_proj", "writing_graph")
+    models: Tuple[str, ...] = ("lr_v7", "ridge_v7", "rf_v7")
+    imputation: str = "median"
+    pca_min_dims: int = 200
+    inner_cv: int = 5
+    ridge_alphas: Tuple[float, ...] = (1.0, 10.0, 100.0, 1e3, 1e4, 1e5)
+    calibrator_C: float = 1.0
+    rf_trees: int = 500
+    rf_max_features: str = "sqrt"
+    rf_min_samples_leaf: int = 5
+    rf_class_weight: str = "balanced"
+    rf_random_state: int = 42
+    fused_model: str = "fused_v7"
+    fused_feature_set: str = "v7_all_cnnhmm"
+    fused_inputs: Tuple[Tuple[str, str], ...] = (
+        ("lr_v7", "v7_all"),
+        ("cnn_hmm_fused", "fused"),
+    )
+    fused_weight: float = 0.5
+    headline: Tuple[str, str] = ("lr_v7", "v7_all")
+    block_tests: Tuple[Tuple[str, str], ...] = (
+        ("lr_v7", "drawing_proj"),
+        ("lr_v7", "writing_graph"),
+        ("lr_v7", "contrast"),
+    )
+    paired_references: Tuple[Tuple[str, str], ...] = (
+        ("lr_embeddings", "concat"),
+        ("cnn_hmm_fused", "fused"),
+    )
+    coefficient_rows: Tuple[Tuple[str, str], ...] = (
+        ("lr_v7", "drawing_proj"),
+        ("lr_v7", "writing_graph"),
+    )
+    n_coefficients: int = 10
+    n_permutations: int = 1000
+    permutation_chunk: int = 50
+    n_bootstrap: int = 2000
+    seed: int = 42
+    alpha: float = 0.05
+    expected_n_primary: int = 320
+    expected_n_happy: int = 174
+    expected_n_sad: int = 146
+    expected_majority: float = 0.544
+    output_subdir: str = "drawing_v7"
+    drawing_file: str = "drawing_proj_v7.csv"
+    writing_file: str = "writing_graph_v7.csv"
+    contrast_file: str = "contrast_v7.csv"
+    nan_log_file: str = "v7_nan_log.csv"
+    report_name: str = "EXPLORATORY_v7.txt"
+    figure_rows: str = "fig_v7_rows.png"
+    figure_traits: str = "fig_v7_traits.png"
+    snapshot_name: str = "v7_checksums_before.txt"
+    snapshot_tops: Tuple[str, ...] = ("results", "models")
+    log_subdir: str = "logs"
+
+
+@dataclass
 class TrainingConfig:
     """Training configuration. Checkpoints are written under Config.paths.models_dir."""
 
@@ -786,6 +976,8 @@ class RunnerConfig:
         "hybrid_v2",
         "per_task_v3",
         "select_v4",
+        "signal_v5",
+        "drawing_v7",
     )
 
 
@@ -902,6 +1094,8 @@ class Config:
     hybrid_v2: HybridV2Config = field(default_factory=HybridV2Config)
     per_task_v3: PerTaskV3Config = field(default_factory=PerTaskV3Config)
     select_v4: SelectV4Config = field(default_factory=SelectV4Config)
+    signal_v5: SignalV5Config = field(default_factory=SignalV5Config)
+    drawing_v7: V7Config = field(default_factory=V7Config)
     training: TrainingConfig = field(default_factory=TrainingConfig)
     cv: CVConfig = field(default_factory=CVConfig)
     aggregate: AggregateConfig = field(default_factory=AggregateConfig)

@@ -427,3 +427,155 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    near chance with overlapping CIs, so the selection must be honest about
    its own noise. Real results seen: all v1, v2 and v3 results; no v4
    result exists.
+
+8. 2026-11-28 — Exploratory analysis added after all v1-v4 results were
+   seen: v5, signal boost. Two new frozen, label-free feature blocks are
+   computed for every processed crop: style (channel-wise mean and std of
+   ImageNet ResNet18 layer1-layer3 activations, 896 dims) and dinov2
+   (DINOv2 ViT-S/14 CLS token and mean patch token, 768 dims; crops
+   un-inverted to dark-on-white, long side resized to 434 px with the
+   aspect ratio kept, padded with white to a multiple of 14). Feature
+   sets: resnet18, style, dinov2 and all_v5 (all three), each the
+   per-family participant mean concatenated over drawing, word and
+   cursive. Models: lr_v5 (fit_lr with PCA on primary outer-train
+   respondents, binary label) and ridge_v5 (StandardScaler, PCA with
+   fit_lr's component rule, Ridge with alpha from 1, 10, 100, 1e3, 1e4,
+   1e5 chosen by inner 5-fold CV (mean squared error) on all outer-train
+   respondents including the middle band, target total_score, inner folds
+   stratified on the true labels; predicted scores mapped to P(SAD) by a
+   balanced 1-D logistic calibrator fit on the inner out-of-fold
+   predictions of outer-train respondents). Same folds.csv, labels.csv,
+   seed and 0.5 threshold as v1-v4. Middle-band respondents are used for
+   training by ridge_v5 only and are never in a headline metric. Two
+   pre-declared headlines, both ridge_v5/all_v5 on the same out-of-fold
+   predictions: H1 the primary set; H2 the strict extreme group, the
+   lowest 25% and highest 25% of total_score among all labeled
+   respondents (25th percentile with method "lower", 75th with method
+   "higher", ties kept; every low respondent must be SAD and every high
+   respondent HAPPY). Each with bootstrap CIs, the majority baseline,
+   paired differences vs lr_embeddings/concat and cnn_hmm_fused/fused on
+   the same respondents, and a permutation test (N = 200; total_score and
+   label shuffled together among outer-train respondents; statistic
+   macro-F1, accuracy p reported alongside), Holm-corrected over H1 and
+   H2. All 8 rows (4 feature sets x 2 models) are reported. Descriptive
+   extremity curve for ridge_v5/all_v5 and lr_v5/all_v5 at
+   boundary_distance >= 0, 3, 8, 13, 18 (from labels.csv only). Nothing
+   is fit, selected or calibrated on outer-test respondents. v1 remains
+   the primary model; v2-v4 stay exploratory; their outputs are not
+   changed (hash_tree snapshot before and after). v5 is the last model
+   version before the defense. Reason: v1-v4 showed that only frozen
+   features with a linear model rose above chance and that fine-tuned and
+   exercise-selected models did not; v5 tests whether richer frozen
+   features and the full questionnaire score improve that model, and
+   whether it separates clearly happy from clearly sad respondents. Real
+   results seen: all v1-v4 results; no v5 result exists.
+
+9. 2026-12-04 — Exploratory analysis added after all v1-v6 results were
+   seen: v7, theory-based traits and within-person contrast. Three
+   label-free feature blocks are computed once per respondent, with no
+   threshold, constant or normaliser fit on the dataset. Ink mask (B1,
+   B3): dark-on-white grayscale, Otsu threshold per image, pre-printed box
+   rules near the crop edge cleared with the handcrafted rule
+   (FeaturesConfig.border_band_px, border_line_frac), components smaller
+   than 10 px removed; a crop with no ink gives NaN, counted and logged.
+   drawing_proj (20 features per drawing exercise D1-D4, 80 dims) is
+   measured on the raw drawing crops under raw-3Page (opened read-only,
+   background-flattened as in handcrafted.py, whole crop, never rotated,
+   deskewed or resized): ink bounding-box area, width
+   and height fractions, centroid x and y, four margins, ink darkness mean
+   and std, stroke width (2 x median distance transform on the skeleton),
+   skeleton length / bbox diagonal, component and junction counts, fill
+   ratio, contour-to-hull perimeter ratio, mirror IoU, principal-axis
+   angle and dense-shading share (15 x 15 windows more than 50% ink).
+   writing_graph (9 features per word and cursive crop, averaged over the
+   right-hand, left-hand and uppercase word cells and over the cursive
+   cells, 36 dims) is measured on the raw manual crops (opened read-only,
+   background-flattened as in handcrafted.py, never rotated, deskewed or
+   resized): baseline slope and residual (lowest ink pixel per column, top
+   and bottom 10% trimmed, least squares), slant by vertical-projection
+   shear search (-45..45 degrees, 1-degree steps), median and IQR of
+   component height, median gap width (empty column runs of at least
+   2 px), left margin, ink darkness and stroke width. contrast is computed
+   from the existing handcrafted crop features (results/features/
+   handcrafted_crop.csv, word and cursive feature columns): right-hand
+   minus left-hand, uppercase minus right-hand (each averaged over word
+   tasks with both cells), and least-squares slopes across the cursive and
+   the right-hand word cells in form order; fewer than 2 pairs or points
+   gives NaN. Feature sets: drawing_proj, writing_graph, contrast, theory
+   (all three) and v7_all (theory plus the lr_handcrafted/all and
+   lr_embeddings/concat features). Missing values are median-imputed
+   inside the model pipeline, fit on training respondents only. Models,
+   all on primary-set respondents only: lr_v7 (run_baselines.fit_lr, C by
+   inner 5-fold CV, PCA only for feature sets with more than 200 columns,
+   i.e. v7_all), ridge_v7 (v5's ridge on total_score with StandardScaler,
+   PCA with fit_lr's component rule, alpha from 1, 10, 100, 1e3, 1e4, 1e5
+   by inner 5-fold CV and a balanced logistic calibrator on the inner
+   out-of-fold scores), rf_v7 (random forest, 500 trees, max_features
+   sqrt, min_samples_leaf 5, class_weight balanced, random_state 42, no
+   tuning) and fused_v7 (fixed equal-weight mean of lr_v7/v7_all and v1
+   cnn_hmm_fused/fused out-of-fold P(SAD)). Inner CV folds are stratified
+   on the true labels, also inside permutation draws. Same folds.csv,
+   labels.csv, primary set, seed and 0.5 threshold as v1-v5; the middle
+   band is not used for training, testing or any statistic. One
+   pre-declared headline: lr_v7/v7_all on the primary set, statistic
+   macro-F1, with accuracy, balanced accuracy and ROC-AUC, 2,000-resample
+   bootstrap CIs (seed 42), the majority baseline, every fold, the
+   confusion matrix, a permutation test (N = 1,000; labels shuffled among
+   outer-train respondents with permutation_seed(seed, draw, fold), test
+   labels true; accuracy p reported next to macro-F1 p) and paired
+   macro-F1 differences vs lr_embeddings/concat and cnn_hmm_fused/fused.
+   All 16 rows (lr_v7, ridge_v7 and rf_v7 on the five feature sets, and
+   fused_v7/v7_all_cnnhmm) are reported; every row except the headline is
+   descriptive. lr_v7 on drawing_proj, writing_graph and contrast get
+   descriptive permutation tests (N = 1,000) with Benjamini-Hochberg q
+   across the three. Also descriptive: the 10 largest mean standardized
+   coefficients of lr_v7/drawing_proj and lr_v7/writing_graph over the 5
+   folds, and per-class mean, SD and Cohen's d of every drawing_proj and
+   writing_graph feature on the primary set (written in the report step
+   only, never read by any fit or selection). Nothing is fit, selected or
+   calibrated on outer-test respondents. v1 remains the primary model;
+   v2-v6 stay exploratory and their outputs are not changed (hash_tree
+   snapshot before and after; v7 writes only to v7 paths). v7 is the last
+   model version. Reason: v1-v6 compared respondents' handwriting and
+   drawings against each other with general image features and with
+   handcrafted features pooled per task family (lr_handcrafted already
+   included a baseline angle, slant, letter height, gap and margin for
+   word and cursive crops, and drawing size, centroid, detail and empty
+   space; no v1-v6 model input was deskewed). v7 tests whether trait
+   definitions from the projective-drawing and graphology literature,
+   measured per drawing and per hand, uppercase and cursive group, plus
+   contrasts that cancel out part of each respondent's writing style,
+   carry a signal for self-reported HAPPY vs SAD. Real results seen: all
+   v1-v6 results; no v7 result exists.
+   Amended 2026-12-06, before any v7 code read real data: drawing_proj
+   reads the raw drawing crops instead of the processed drawings (first
+   wording: processed drawings, measured inside the placed-crop region).
+   Reason: on synthetic crops, marks 5-7 px across (D2 is the dots
+   exercise) fall under the 10-px component cleaning at the processed
+   0.44x scale and are erased. Set by V7Config.drawing_source = "raw".
+   Amended again 2026-12-06, after the features step and the section 6
+   debug check on real crops, before fit: no v7 result exists, no model
+   has been fit, and no feature step reads labels (preflight read only the
+   class counts). The debug image (respondents 001-004) showed three
+   measurement faults, fixed once in the feature code (build note N10):
+   (1) printed box-border and guide-rule pieces survived the handcrafted
+   edge rule because scanned rules are broken or partly grey (well under
+   half of a row or column is ink), so every D3 ink bounding box was the
+   whole crop and some word baselines followed the rule; now, within the
+   outer 8 px of every crop, ink runs of at least 20 px parallel to the
+   edge and components lying wholly inside that band are cleared
+   (V7Config.frame_band_px, frame_run_px); (2) most cursive answers wrap
+   onto a second line and the single baseline was fitted across both
+   lines; now each crop is split into text lines from its smoothed row
+   profile (peaks at least 0.25 x crop height apart with prominence at
+   least 0.15 x the maximum, separated when the valley between them is at
+   most 0.35 x the smaller peak; each component goes to the line holding
+   its centre row), the baseline is fitted per line and averaged weighted
+   by fitted columns, and gaps are pooled over lines; (3) each baseline
+   is refit once without points farther than 0.15 x crop height from the
+   first fit, so a short wrapped word or a deep descender does not tilt
+   it. All constants are fixed per image, not fit on the data, and set in
+   V7Config (line_smooth_px, line_min_sep_frac, line_prominence_frac,
+   line_valley_frac, baseline_outlier_frac). The three feature caches are
+   recomputed once (--force) and the debug check is repeated before fit.
+   No other part of v7 changes.
