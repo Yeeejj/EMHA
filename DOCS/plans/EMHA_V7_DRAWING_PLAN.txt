@@ -31,14 +31,14 @@ is kept as written; EVALUATION_PROTOCOL.md Deviation 9 is the binding text)
       border_line_frac) after the Otsu mask; otherwise the lowest ink pixel
       of every column is the box's bottom rule and the ink bounding box is
       the whole crop.
-  N5  B1 reads the processed drawing (dark-on-white after un-inverting) and
-      measures inside the region where the resized crop was placed on the
-      canvas (PreprocessingConfig.scale_factor, canvas_size,
-      CropConfig.expected_size_px), so white canvas padding is not counted
-      as margin. B3 reads the raw crop and flattens its background with
+  N5  B1 reads the raw drawing crop under raw-3Page (crop_manifest.csv,
+      opened read-only), flattens its background with
       src.preprocessing.pipeline.flatten_background (no rotation, no
-      deskew, no resize), as the processed drawings and handcrafted
-      features are, before the Otsu mask.
+      deskew, no resize) and measures the whole crop (see N8). B3 does the
+      same with the raw word and cursive crops under raw-4Page. The
+      processed mode (un-invert, measure inside the region where the
+      resized crop was placed on the canvas) is kept behind
+      V7Config.drawing_source = "processed".
   N6  "PCA only when > 200 dims": fit_lr takes pca as a flag; lr_v7 sets it
       when a feature set has more than V7Config.pca_min_dims (200) columns
       (only v7_all). Median imputation runs inside fit_lr's Pipeline (new
@@ -46,12 +46,12 @@ is kept as written; EVALUATION_PROTOCOL.md Deviation 9 is the binding text)
       every inner split too.
   N7  Inner CV on the true labels inside permutation draws: fit_lr takes an
       optional cv_labels array used only to stratify the inner folds.
-  N8  OPEN DECISION before fit: on synthetic crops, small marks vanish at
-      the processed scale (0.44x): dots 5-7 px across in the raw crop give
-      no ink component after the 10-px cleaning (D2 is the dots exercise).
-      V7Config.drawing_source = "raw" makes B1 read the raw drawing crops
-      (flattened, whole crop) instead. Default stays "processed" as planned;
-      if it changes, amend Deviation 9 before fit.
+  N8  DECIDED 2026-12-06, before any v7 code read real data: on synthetic
+      crops, small marks vanish at the processed scale (0.44x): dots 5-7 px
+      across in the raw crop give no ink component after the 10-px cleaning
+      (D2 is the dots exercise). V7Config.drawing_source = "raw" is the
+      default; Deviation 9 is amended to say so. A manifest path outside
+      the chosen source stops the build (DrawingPathError).
   N9  --step debug writes results/drawing_v7/primary/debug_traits.png
       (section 6 check: ink mask, B1 bbox, B3 baseline, numbers); no label
       is read. The notebook's "prepare" mode stops after it.

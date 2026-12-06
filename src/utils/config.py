@@ -426,12 +426,12 @@ class V7Config:
     pca_min_dims columns; ridge_v7 is v5's ridge with ridge_alphas and a
     balanced calibrator; rf_v7 is a fixed, untuned random forest; fused_v7
     averages lr_v7/v7_all and v1 cnn_hmm_fused/fused with fused_weight.
-    drawing_source picks B1's input: "processed" (the plan: processed
-    drawings, measured inside the placed-crop region) or "raw" (the raw
-    crops under raw-3Page, background-flattened, full crop); decide at the
-    plan's section-6 visual check, before fit (small marks such as D2's
-    dots shrink 0.44x in the processed crops and may fall under
-    min_component_px). One headline (lr_v7/v7_all); block_tests get
+    drawing_source picks B1's input: "raw" (the raw crops under
+    raw-3Page, background-flattened, whole crop; chosen 2026-12-06, before
+    any v7 code read real data, because small marks such as D2's dots fall
+    under min_component_px at the processed 0.44x scale) or "processed"
+    (the plan's original choice: processed drawings, measured inside the
+    placed-crop region). One headline (lr_v7/v7_all); block_tests get
     descriptive permutation tests with Benjamini-Hochberg q. expected_* are
     the real primary-set counts preflight requires (skipped on synthetic
     roots). n_bootstrap and
@@ -440,7 +440,7 @@ class V7Config:
     """
 
     analysis: str = "primary"
-    drawing_source: str = "processed"
+    drawing_source: str = "raw"
     min_component_px: int = 10
     shading_window: int = 15
     shading_min_ink: float = 0.5

@@ -2,15 +2,19 @@
 B1 drawing_proj: projective-drawing traits of D1-D4 -- v7, EXPLORATORY
 (EVALUATION_PROTOCOL.md section 9, Deviation 9).
 
-Input (V7Config.drawing_source = "processed", the plan): the processed
-drawing crops listed in
-DATASET/metadata/processed_manifest.csv (background-flattened, rescaled by
-one fixed factor, padded, stored inverted; drawings are never deskewed).
-Each crop is un-inverted to dark-on-white and measured inside the region
-where the resized crop sits on the canvas, so the white padding is not
-counted as margin. drawing_source = "raw" instead reads the raw crops
-under raw-3Page (crop_manifest.csv), flattened as in handcrafted.py, whole
-crop. Ink mask: src/features/ink_v7.ink_mask (Otsu per image).
+Input (V7Config.drawing_source = "raw", the default since 2026-12-06,
+Deviation 9): the raw drawing crops listed in
+DATASET/metadata/crop_manifest.csv (path column), under raw-3Page. They are
+opened read-only and never written; the image is never rotated, deskewed or
+resized. Its background is flattened as in handcrafted.py and the whole crop
+is measured. At the processed 0.44x scale small marks (D2's dots) fall under
+min_component_px and are erased, which is why raw replaced the plan's first
+choice. drawing_source = "processed" (still supported) reads
+processed_manifest.csv instead: each crop is un-inverted to dark-on-white
+and measured inside the region where the resized crop sits on the canvas,
+so the white padding is not counted as margin. A manifest path outside the
+chosen source stops the build (DrawingPathError). Ink mask:
+src/features/ink_v7.ink_mask (Otsu per image).
 
 20 features per drawing (fractions are of the drawing region):
   size        bbox_area_frac, bbox_w_frac, bbox_h_frac
@@ -34,6 +38,7 @@ results/features/drawing_proj_v7.csv with columns <cell>__<feature>.
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -180,8 +185,29 @@ def columns() -> list:
     return [f"{cell}__{f}" for cell in DRAWING_CELLS for f in FEATURES]
 
 
+class DrawingPathError(RuntimeError):
+    """A manifest path does not match V7Config.drawing_source."""
+
+
+def check_path(path, cfg) -> Path:
+    """path, resolved, if it lies where drawing_source says B1 reads from:
+    raw-3Page for "raw", processed/ for "processed"."""
+    resolved = Path(path).resolve()
+    raw = Path(cfg.paths.raw3_dir).resolve()
+    processed = Path(cfg.paths.processed_dir).resolve()
+    want = raw if cfg.drawing_v7.drawing_source == "raw" else processed
+    other = processed if want == raw else raw
+    if want not in resolved.parents or other in resolved.parents:
+        raise DrawingPathError(
+            f"{path} is not under {want}; B1 reads only "
+            f"{cfg.drawing_v7.drawing_source} drawing crops (Deviation 9)."
+        )
+    return resolved
+
+
 def _crop_row(pid: str, cell: str, path: str, cfg) -> dict:
-    with Image.open(path) as im:
+    path = check_path(path, cfg)
+    with open(path, "rb") as handle, Image.open(handle) as im:
         gray = np.array(im.convert("L"))
     return {"participant_id": pid, "cell": cell, **drawing_features(gray, cell, cfg)}
 

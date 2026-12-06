@@ -45,6 +45,12 @@ def _fast(mp):
 # ---------------------------------------------------------------- B1
 
 
+@pytest.fixture
+def processed_source(monkeypatch):
+    """B1 on processed canvases (the plan's first choice, still supported)."""
+    monkeypatch.setattr(config.drawing_v7, "drawing_source", "processed")
+
+
 def _canvas(cell="D3"):
     w, h = config.preprocessing.canvas_size["drawing"]
     return np.zeros((h, w), dtype=np.uint8), drawing_proj_v7.content_box(
@@ -72,7 +78,7 @@ def test_content_box_matches_the_preprocessing_layout():
     assert (x0, x1) == (0, w) and out.shape == (h, w)
 
 
-def test_centred_square_gives_known_size_placement_and_symmetry():
+def test_centred_square_gives_known_size_placement_and_symmetry(processed_source):
     def square(img, box):
         y0, y1, x0, x1 = box
         cy, cx = (y0 + y1) // 2, (x0 + x1) // 2
@@ -94,7 +100,7 @@ def test_centred_square_gives_known_size_placement_and_symmetry():
     assert f["dense_frac"] > 0.9
 
 
-def test_blank_drawing_gives_nan():
+def test_blank_drawing_gives_nan(processed_source):
     f = drawing_proj_v7.drawing_features(
         _processed(lambda img, box: None), "D3", config
     )
@@ -102,7 +108,7 @@ def test_blank_drawing_gives_nan():
     assert all(math.isnan(v) for v in f.values())
 
 
-def test_thicker_line_gives_larger_stroke_width():
+def test_thicker_line_gives_larger_stroke_width(processed_source):
     def line(t):
         return lambda img, box: cv2.line(img, (60, 220), (240, 220), 0, t)
 
@@ -124,12 +130,41 @@ def test_jagged_outline_has_more_tremor_than_smooth():
     assert ink_v7.contour_hull_ratio(jagged.astype(bool)) > 1.5
 
 
-def test_principal_angle_of_a_diagonal_line():
+def test_principal_angle_of_a_diagonal_line(processed_source):
     def diag(img, box):
         cv2.line(img, (60, 300), (240, 120), 0, 5)
 
     f = drawing_proj_v7.drawing_features(_processed(diag), "D3", config)
     assert f["principal_angle"] == pytest.approx(45.0, abs=2.0)
+
+
+def test_default_source_is_raw_and_measures_the_whole_crop():
+    assert config.drawing_v7.drawing_source == "raw"
+    w, h = config.crop.expected_size_px["D3"]
+    raw = np.full((h, w), 255, dtype=np.uint8)
+    cy, cx = h // 2, w // 2
+    raw[cy - 50 : cy + 50, cx - 50 : cx + 50] = 30
+    raw[cy - 46 : cy + 46, cx - 46 : cx + 46] = 255  # outline, 4 px strokes
+    f = drawing_proj_v7.drawing_features(raw, "D3", config)
+    assert f["centroid_x"] == pytest.approx(0.5, abs=0.01)
+    assert f["centroid_y"] == pytest.approx(0.5, abs=0.01)
+    assert f["bbox_w_frac"] == pytest.approx(100 / w)
+    assert f["bbox_h_frac"] == pytest.approx(100 / h)
+    assert f["fill_ratio"] == pytest.approx(1 - 92**2 / 100**2)
+    assert f["mirror_iou"] == pytest.approx(1.0)
+
+
+def test_b1_reads_only_the_configured_source(tmp_path, monkeypatch):
+    monkeypatch.setattr(config.paths, "data_root", tmp_path)
+    raw = tmp_path / "raw-3Page" / "D1" / "x.png"
+    proc = tmp_path / "processed" / "001" / "D1.png"
+    assert drawing_proj_v7.check_path(raw, config) == raw.resolve()
+    with pytest.raises(drawing_proj_v7.DrawingPathError):
+        drawing_proj_v7.check_path(proc, config)
+    monkeypatch.setattr(config.drawing_v7, "drawing_source", "processed")
+    assert drawing_proj_v7.check_path(proc, config) == proc.resolve()
+    with pytest.raises(drawing_proj_v7.DrawingPathError):
+        drawing_proj_v7.check_path(raw, config)
 
 
 def test_raw_drawing_source_keeps_small_dots(monkeypatch):
@@ -400,7 +435,7 @@ def test_features_have_the_planned_shapes(run_root):
     assert summary["feature_set_dims"]["drawing_proj"] == 80
     assert summary["feature_set_dims"]["writing_graph"] == 36
     assert "raw-4Page" in summary["example_paths"]["writing_graph"]
-    assert "processed" in summary["example_paths"]["drawing_proj"]
+    assert "raw-3Page" in summary["example_paths"]["drawing_proj"]
     assert (feats / "v7_nan_log.csv").is_file()
 
 
