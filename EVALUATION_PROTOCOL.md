@@ -553,3 +553,29 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    Reason: on synthetic crops, marks 5-7 px across (D2 is the dots
    exercise) fall under the 10-px component cleaning at the processed
    0.44x scale and are erased. Set by V7Config.drawing_source = "raw".
+   Amended again 2026-12-06, after the features step and the section 6
+   debug check on real crops, before fit: no v7 result exists, no model
+   has been fit, and no feature step reads labels (preflight read only the
+   class counts). The debug image (respondents 001-004) showed three
+   measurement faults, fixed once in the feature code (build note N10):
+   (1) printed box-border and guide-rule pieces survived the handcrafted
+   edge rule because scanned rules are broken or partly grey (well under
+   half of a row or column is ink), so every D3 ink bounding box was the
+   whole crop and some word baselines followed the rule; now, within the
+   outer 8 px of every crop, ink runs of at least 20 px parallel to the
+   edge and components lying wholly inside that band are cleared
+   (V7Config.frame_band_px, frame_run_px); (2) most cursive answers wrap
+   onto a second line and the single baseline was fitted across both
+   lines; now each crop is split into text lines from its smoothed row
+   profile (peaks at least 0.25 x crop height apart with prominence at
+   least 0.15 x the maximum, separated when the valley between them is at
+   most 0.35 x the smaller peak; each component goes to the line holding
+   its centre row), the baseline is fitted per line and averaged weighted
+   by fitted columns, and gaps are pooled over lines; (3) each baseline
+   is refit once without points farther than 0.15 x crop height from the
+   first fit, so a short wrapped word or a deep descender does not tilt
+   it. All constants are fixed per image, not fit on the data, and set in
+   V7Config (line_smooth_px, line_min_sep_frac, line_prominence_frac,
+   line_valley_frac, baseline_outlier_frac). The three feature caches are
+   recomputed once (--force) and the debug check is repeated before fit.
+   No other part of v7 changes.
