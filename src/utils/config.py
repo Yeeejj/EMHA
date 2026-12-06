@@ -420,7 +420,16 @@ class V7Config:
     min_component_px (ink components kept), shading_window /
     shading_min_ink (dense-shading windows), slant_range_deg /
     slant_step_deg (shear search), baseline_trim (share of lowest-ink y
-    values dropped at each end), min_gap_px (shortest gap counted).
+    values dropped at each end), min_gap_px (shortest gap counted),
+    frame_band_px / frame_run_px (printed border and guide-rule pieces
+    cleared from the outer band: runs >= frame_run_px parallel to the edge
+    and components wholly inside the band), line_* (text-line split for
+    B3: row-profile smoothing window, minimum peak separation and
+    prominence as fractions of the crop height and of the profile maximum,
+    and the deepest valley, as a fraction of the smaller peak, that still
+    separates two lines) and baseline_outlier_frac (one baseline refit
+    without points farther than this fraction of the crop height from the
+    first fit); build note N10.
     Models train on primary outer-train respondents only (the middle band
     is never used): lr_v7 is run_baselines.fit_lr with PCA only above
     pca_min_dims columns; ridge_v7 is v5's ridge with ridge_alphas and a
@@ -448,6 +457,13 @@ class V7Config:
     slant_step_deg: int = 1
     baseline_trim: float = 0.10
     min_gap_px: int = 2
+    frame_band_px: int = 8
+    frame_run_px: int = 20
+    line_smooth_px: int = 9
+    line_min_sep_frac: float = 0.25
+    line_prominence_frac: float = 0.15
+    line_valley_frac: float = 0.35
+    baseline_outlier_frac: float = 0.15
     blocks: Tuple[str, ...] = (
         "drawing_proj",
         "writing_graph",

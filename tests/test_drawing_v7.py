@@ -35,6 +35,7 @@ FAST = {
     ("evaluation", "n_bootstrap"): 50,
 }
 WORD_SHAPE = (174, 1342)
+CURSIVE_SHAPE = (174, 1342)
 
 
 def _fast(mp):
@@ -195,6 +196,30 @@ def test_ink_mask_clears_box_rules_and_small_specks():
     assert not ink_v7.ink_mask(np.full((50, 50), 255, np.uint8), config).any()
 
 
+def test_clear_frame_removes_broken_border_but_keeps_strokes_at_the_edge():
+    # Build note N10: a scanned border is broken, so its column is far less
+    # than half ink and handcrafted's whole-column rule misses it.
+    mask = np.zeros((400, 300), dtype=bool)
+    mask[150:330, 1] = True  # broken left border piece (45% of the column)
+    mask[0, 200:212] = True  # short top-border sliver, wholly in the band
+    mask[300:400, 140:144] = True  # drawn stroke running off the bottom edge
+    out = ink_v7.clear_frame(mask, band_px=8, run_px=20)
+    assert not out[:, :8].any() and not out[0].any()
+    assert out[300:400, 140:144].all()  # short runs across the edge stay
+    assert ink_v7.clear_frame(mask, band_px=0, run_px=20).sum() == mask.sum()
+
+
+def test_raw_drawing_bbox_ignores_a_broken_frame():
+    img = np.full((1016, 675), 255, dtype=np.uint8)
+    img[650:1010, 0:2] = 60  # left frame piece, 35% of the column
+    img[1012:1016, 300:675] = 60  # bottom frame piece, 56% of the row
+    cv2.circle(img, (250, 400), 60, 30, 3)  # the drawing
+    f = drawing_proj_v7.drawing_features(img, "D3", config)
+    assert f["bbox_area_frac"] == pytest.approx((123 * 123) / (1016 * 675), rel=0.05)
+    assert f["centroid_x"] == pytest.approx(250.5 / 675, abs=0.01)
+    assert f["margin_left"] == pytest.approx(189 / 675, abs=0.005)
+
+
 # ---------------------------------------------------------------- B3
 
 
@@ -213,6 +238,42 @@ def test_baseline_slope_follows_a_rotated_line(angle):
     f = writing_graph_v7.writing_features(_blob_line(angle), config)
     assert f["baseline_slope_deg"] == pytest.approx(angle, abs=0.5)
     assert f["baseline_resid"] < 0.02
+
+
+def test_ink_mask_clears_a_partial_guide_rule_away_from_the_edge_rule():
+    img = _blob_line(0.0)
+    img[0:2, : WORD_SHAPE[1] // 3] = 90  # partial top rule (a third of the row)
+    f = writing_graph_v7.writing_features(img, config)
+    assert f["baseline_slope_deg"] == pytest.approx(0.0, abs=0.5)
+
+
+def _two_lines(second_from: int):
+    """Blob text on two lines; line 2 starts at column second_from."""
+    img = np.full(CURSIVE_SHAPE, 255, dtype=np.uint8)
+    for x in range(40, CURSIVE_SHAPE[1] - 60, 50):
+        cv2.rectangle(img, (x, 30), (x + 25, 70), 40, -1)
+    for x in range(second_from, CURSIVE_SHAPE[1] - 60, 50):
+        cv2.rectangle(img, (x, 110), (x + 25, 150), 40, -1)
+    return img
+
+
+def test_text_lines_splits_a_wrapped_sentence():
+    _, mask = writing_graph_v7.prepared(_two_lines(40), config)
+    lines = writing_graph_v7.text_lines(mask, config)
+    assert len(lines) == 2
+    assert np.nonzero(lines[0])[0].max() < np.nonzero(lines[1])[0].min()
+    _, one = writing_graph_v7.prepared(_blob_line(0.0), config)
+    assert len(writing_graph_v7.text_lines(one, config)) == 1
+
+
+@pytest.mark.parametrize("second_from", [40, 900, CURSIVE_SHAPE[1] - 170])
+def test_wrapped_text_gives_a_flat_baseline(second_from):
+    # Two full lines, a half line and a single wrapped word at the right
+    # end: each line is level, so the baseline is flat (build note N10).
+    f = writing_graph_v7.writing_features(_two_lines(second_from), config)
+    assert f["baseline_slope_deg"] == pytest.approx(0.0, abs=0.5)
+    assert f["baseline_resid"] < 0.02
+    assert f["gap_med"] == pytest.approx(24 / CURSIVE_SHAPE[1], abs=1e-6)
 
 
 def test_slant_of_sheared_strokes():
@@ -343,6 +404,9 @@ def test_v7_settings_leave_the_run_fingerprint_unchanged(monkeypatch):
         ("fused_weight", 1.5),
         ("n_bootstrap", 7),
         ("drawing_source", "scan"),
+        ("frame_band_px", -1),
+        ("line_valley_frac", 1.5),
+        ("baseline_outlier_frac", 0.0),
         ("feature_sets", (("a", ("contrast",)), ("a", ("contrast",)))),
     ],
 )

@@ -55,6 +55,24 @@ is kept as written; EVALUATION_PROTOCOL.md Deviation 9 is the binding text)
   N9  --step debug writes results/drawing_v7/primary/debug_traits.png
       (section 6 check: ink mask, B1 bbox, B3 baseline, numbers); no label
       is read. The notebook's "prepare" mode stops after it.
+  N10 FIXED 2026-12-06 after the first real "prepare" run (features,
+      preflight, debug), before fit; no v7 result exists. The debug image
+      showed: every D3 bbox was the whole crop (bbox_area_frac ~0.99 for
+      001, whose drawing fills the middle); broken, partly grey box-border
+      and guide-rule pieces survived handcrafted's edge rule (it clears a
+      row or column only when > 50% ink); 003 W1_RH's baseline followed a
+      partial top rule (-15.7 deg for a level word); cursive baselines ran
+      across both lines of wrapped answers. Fixes, checked on 12 real crops
+      of respondents 001-004 (no labels): ink_v7.clear_frame (runs >= 20 px
+      parallel to the edge and components wholly inside the outer 8 px are
+      cleared; letters and drawn strokes cross the edge in short runs and
+      stay), writing_graph_v7.text_lines (row-profile line split) with
+      per-line baselines and gaps, and one robust baseline refit
+      (points > 0.15 x height off the first fit dropped). Before -> after:
+      001 D3 bbox_area_frac 0.996 -> 0.166, 003 D2 0.897 -> 0.566,
+      003 W1_RH baseline -15.7 -> 3.7 deg, 001 CS1 3.8 -> 0.9 deg.
+      EVALUATION_PROTOCOL.md Deviation 9 is amended. Rerun "prepare" with
+      FORCE = True, check debug_traits.png again, then "finish".
 
 ================================================================================
 0. STRAIGHT TALK FIRST

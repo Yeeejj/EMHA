@@ -229,6 +229,16 @@ def check_config(cfg=config) -> None:
         raise ValueError("drawing_source must be processed or raw")
     if not 0.0 <= v7.baseline_trim < 0.5:
         raise ValueError("baseline_trim must be in [0, 0.5)")
+    if v7.frame_band_px < 0 or v7.frame_run_px < 1 or v7.line_smooth_px < 1:
+        raise ValueError("frame_band_px >= 0, frame_run_px and line_smooth_px >= 1")
+    for key in (
+        "line_min_sep_frac",
+        "line_prominence_frac",
+        "line_valley_frac",
+        "baseline_outlier_frac",
+    ):
+        if not 0.0 < getattr(v7, key) < 1.0:
+            raise ValueError(f"{key} must be in (0, 1)")
 
 
 def v7_rows(cfg=config) -> list:

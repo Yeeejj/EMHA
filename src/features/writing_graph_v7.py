@@ -10,19 +10,28 @@ handcrafted.py) and the ink mask is src/features/ink_v7.ink_mask. A
 manifest path outside raw-4Page (e.g. a processed crop) stops the build
 (WritingPathError); there is no fallback.
 
+Text lines (build note N10): a crop is split into text lines from its
+smoothed row profile (text_lines); each ink component goes to the line
+holding its centre row. A word crop is one line; a cursive sentence that
+wraps is two. Baseline and gaps are measured per line.
+
 9 features per crop:
-  baseline_slope_deg  lowest ink pixel of every ink column; the
+  baseline_slope_deg  per line: lowest ink pixel of every ink column; the
                       baseline_trim share of the lowest and of the highest
                       of those y values dropped; least-squares line through
-                      the rest; degrees, positive = rising to the right
-  baseline_resid      std of that line's residuals / crop height
+                      the rest, refit once without points farther than
+                      baseline_outlier_frac x height from it; degrees,
+                      positive = rising to the right.
+                      Lines are averaged, weighted by fitted columns
+  baseline_resid      std of each line's residuals / crop height, averaged
+                      the same way
   slant_deg           shear angle in -slant_range..slant_range (slant_step)
                       maximising the sum of squared column counts of the
                       sheared mask; positive = right slant
   size_med, size_iqr  median and IQR of component heights / crop height
   gap_med             median width of empty column runs between the first
-                      and last ink column (runs < min_gap_px ignored) /
-                      crop width
+                      and last ink column of each line, pooled over lines
+                      (runs < min_gap_px ignored) / crop width
   left_margin         first ink column / crop width
   ink_dark_mean       mean (255 - gray) over ink pixels
   stroke_width        2 x median distance transform on the skeleton
@@ -42,6 +51,8 @@ import cv2
 import numpy as np
 import pandas as pd
 from PIL import Image
+from scipy.ndimage import uniform_filter1d
+from scipy.signal import find_peaks
 
 from src.data.crop_manifest import ALL_CELLS
 from src.features import ink_v7
@@ -95,6 +106,15 @@ def baseline_fit(mask: np.ndarray, cfg) -> tuple | None:
     if keep.size < 2 or np.ptp(x) == 0:
         return None
     slope, intercept = np.polyfit(x, y, 1)
+    # One robust refit (build note N10): drop points farther than
+    # baseline_outlier_frac x height from the first line (a short wrapped
+    # word below the line, deep descenders) and fit again.
+    near = (
+        np.abs(y - (slope * x + intercept)) <= cfg.drawing_v7.baseline_outlier_frac * H
+    )
+    if 2 <= near.sum() < near.size and np.ptp(x[near]) > 0:
+        x, y = x[near], y[near]
+        slope, intercept = np.polyfit(x, y, 1)
     return float(slope), float(intercept), x, y
 
 
@@ -137,17 +157,97 @@ def component_heights(mask: np.ndarray) -> np.ndarray:
     return stats[1:, cv2.CC_STAT_HEIGHT].astype(float)
 
 
-def gap_median(mask: np.ndarray, min_gap: int) -> float:
-    """Median width of empty column runs between the first and last ink column."""
+def gap_runs(mask: np.ndarray, min_gap: int) -> np.ndarray:
+    """Widths of empty column runs (>= min_gap) between the first and last
+    ink column."""
     has_ink = mask.any(axis=0)
     cols = np.flatnonzero(has_ink)
     if cols.size < 2:
-        return math.nan
+        return np.array([], dtype=float)
     inner = ~has_ink[cols[0] : cols[-1] + 1]
     edges = np.diff(np.concatenate(([0], inner.astype(np.int8), [0])))
     starts, ends = np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)
-    runs = (ends - starts)[(ends - starts) >= min_gap]
+    return (ends - starts)[(ends - starts) >= min_gap].astype(float)
+
+
+def gap_median(mask: np.ndarray, min_gap: int) -> float:
+    """Median width of empty column runs between the first and last ink column."""
+    runs = gap_runs(mask, min_gap)
     return float(np.median(runs)) if runs.size else math.nan
+
+
+def line_bounds(mask: np.ndarray, cfg) -> list:
+    """Rows separating text lines (empty for one line).
+
+    The row profile (ink pixels per row) is smoothed over line_smooth_px
+    rows. Peaks at least line_min_sep_frac x height apart with prominence
+    >= line_prominence_frac x the profile maximum are line candidates; two
+    neighbouring candidates are separate lines only when the lowest point
+    between them is <= line_valley_frac x the smaller peak, otherwise they
+    merge (ascenders, capitals). Fixed constants, nothing fit on the data.
+    """
+    v7 = cfg.drawing_v7
+    profile = mask.sum(axis=1).astype(float)
+    if profile.max() <= 0:
+        return []
+    smooth = uniform_filter1d(profile, size=max(1, v7.line_smooth_px), mode="constant")
+    distance = max(1, int(round(v7.line_min_sep_frac * mask.shape[0])))
+    peaks, _ = find_peaks(
+        smooth, distance=distance, prominence=v7.line_prominence_frac * smooth.max()
+    )
+    if peaks.size < 2:
+        return []
+    bounds, last = [], int(peaks[0])
+    for p in peaks[1:]:
+        p = int(p)
+        valley = last + int(np.argmin(smooth[last : p + 1]))
+        if smooth[valley] <= v7.line_valley_frac * min(smooth[last], smooth[p]):
+            bounds.append(valley)
+            last = p
+        elif smooth[p] > smooth[last]:
+            last = p
+    return bounds
+
+
+def text_lines(mask: np.ndarray, cfg) -> list:
+    """One mask per text line (top to bottom); each ink component goes to
+    the line holding its centre row. A one-line crop returns [mask]."""
+    bounds = line_bounds(mask, cfg)
+    if not bounds:
+        return [mask]
+    n, labels, _, centroids = cv2.connectedComponentsWithStats(
+        mask.astype(np.uint8), connectivity=8
+    )
+    line_of = np.searchsorted(np.asarray(bounds), centroids[1:, 1], side="right")
+    lines = []
+    for k in range(len(bounds) + 1):
+        ids = np.flatnonzero(line_of == k) + 1
+        part = np.isin(labels, ids)
+        if part.any():
+            lines.append(part)
+    return lines or [mask]
+
+
+def lines_baseline(lines: list, cfg) -> tuple:
+    """(slope degrees, residual std / height) over text lines, each line
+    weighted by its fitted columns; (nan, nan) when no line has a baseline."""
+    angles, resids, weights = [], [], []
+    for line in lines:
+        fit = baseline_fit(line, cfg)
+        if fit is None:
+            continue
+        slope, intercept, x, y = fit
+        resid = y - (slope * x + intercept)
+        angles.append(math.degrees(math.atan(-slope)))
+        resids.append(resid.std() / line.shape[0])
+        weights.append(x.size)
+    if not weights:
+        return math.nan, math.nan
+    w = np.asarray(weights, dtype=float)
+    return (
+        float(np.average(angles, weights=w)),
+        float(np.average(resids, weights=w)),
+    )
 
 
 def prepared(gray: np.ndarray, cfg) -> tuple:
@@ -164,11 +264,13 @@ def writing_features(gray: np.ndarray, cfg) -> dict:
     if not mask.any():
         return {name: math.nan for name in FEATURES}
     H, W = mask.shape
-    slope, resid = baseline(mask, cfg)
+    lines = text_lines(mask, cfg)
+    slope, resid = lines_baseline(lines, cfg)
     heights = component_heights(mask)
     q75, q25 = np.percentile(heights, [75, 25])
     cols = np.flatnonzero(mask.any(axis=0))
-    gap = gap_median(mask, cfg.drawing_v7.min_gap_px)
+    runs = np.concatenate([gap_runs(line, cfg.drawing_v7.min_gap_px) for line in lines])
+    gap = float(np.median(runs)) if runs.size else math.nan
     return {
         "baseline_slope_deg": slope,
         "baseline_resid": resid,
