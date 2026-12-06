@@ -479,9 +479,9 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    (FeaturesConfig.border_band_px, border_line_frac), components smaller
    than 10 px removed; a crop with no ink gives NaN, counted and logged.
    drawing_proj (20 features per drawing exercise D1-D4, 80 dims) is
-   measured on the processed drawings (background-flattened, un-inverted,
-   never deskewed), inside the region where the resized crop sits on the
-   canvas, so canvas padding is not counted: ink bounding-box area, width
+   measured on the raw drawing crops under raw-3Page (opened read-only,
+   background-flattened as in handcrafted.py, whole crop, never rotated,
+   deskewed or resized): ink bounding-box area, width
    and height fractions, centroid x and y, four margins, ink darkness mean
    and std, stroke width (2 x median distance transform on the skeleton),
    skeleton length / bbox diagonal, component and junction counts, fill
@@ -547,3 +547,9 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    contrasts that cancel out part of each respondent's writing style,
    carry a signal for self-reported HAPPY vs SAD. Real results seen: all
    v1-v6 results; no v7 result exists.
+   Amended 2026-12-06, before any v7 code read real data: drawing_proj
+   reads the raw drawing crops instead of the processed drawings (first
+   wording: processed drawings, measured inside the placed-crop region).
+   Reason: on synthetic crops, marks 5-7 px across (D2 is the dots
+   exercise) fall under the 10-px component cleaning at the processed
+   0.44x scale and are erased. Set by V7Config.drawing_source = "raw".
