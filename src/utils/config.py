@@ -538,6 +538,104 @@ class V7Config:
 
 
 @dataclass
+class V8Config:
+    """Block stacking + middle-band training data, v8, EXPLORATORY and post
+    hoc -- see src/analysis/run_v8.py and EVALUATION_PROTOCOL.md section 9,
+    Deviation 10. Never part of the primary claim; v1 stays the primary model.
+
+    Every block is an existing cache (nothing new is computed): emb_drawing,
+    emb_word and emb_cursive are the v1 participant-mean frozen ResNet18
+    embeddings of one family each; handcrafted is the v1 lr_handcrafted/all
+    table; drawing_proj, writing_graph and contrast are the v7 caches.
+    Base model per block: run_baselines.fit_lr (C by inner CV on the
+    training respondents only), PCA only above pca_min_dims columns, the
+    imputation strategy inside the Pipeline for impute_blocks only.
+    Stacking per outer fold: inner_folds-fold stratified split of the
+    training respondents (seed + fold); each base model is fit on the inner
+    train part and gives logit P(SAD) on the inner held-out part; the meta
+    model (LogisticRegression, meta_C, meta_class_weight, not tuned;
+    meta_l1_ratio 0.0 is the L2 penalty in scikit-learn >= 1.8, where
+    penalty= is deprecated) is fit on those out-of-fold logits; base models
+    are then refit on all training respondents and their test logits go
+    through the meta model. rows: (model, feature set, middle band in training). A "+mb"
+    row adds the outer-train middle-band respondents to the training set
+    only; test sets are always the fold's primary respondents (identical
+    to v1-v7). One headline; paired_references get paired macro-F1
+    differences. expected_* are the real counts preflight requires
+    (skipped on synthetic roots). n_bootstrap, seed, inner_folds and
+    pca_min_dims must equal EvalConfig.n_bootstrap, TrainingConfig.seed,
+    BaselineConfig.inner_cv and V7Config.pca_min_dims. permutation_chunk
+    is an execution setting (draws per saved file). Listed in
+    RunnerConfig.fingerprint_exclude: v8 changes no v1 result.
+    """
+
+    analysis: str = "primary"
+    blocks: Tuple[str, ...] = (
+        "emb_drawing",
+        "emb_word",
+        "emb_cursive",
+        "handcrafted",
+        "drawing_proj",
+        "writing_graph",
+        "contrast",
+    )
+    impute_blocks: Tuple[str, ...] = ("drawing_proj", "writing_graph", "contrast")
+    feature_sets: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
+        (
+            "all7",
+            (
+                "emb_drawing",
+                "emb_word",
+                "emb_cursive",
+                "handcrafted",
+                "drawing_proj",
+                "writing_graph",
+                "contrast",
+            ),
+        ),
+        ("emb3", ("emb_drawing", "emb_word", "emb_cursive")),
+        ("emb_concat", ("emb_drawing", "emb_word", "emb_cursive")),
+    )
+    stack_model: str = "stack_v8"
+    single_model: str = "lr_v8"
+    rows: Tuple[Tuple[str, str, bool], ...] = (
+        ("stack_v8", "all7", True),
+        ("stack_v8", "all7", False),
+        ("lr_v8", "emb_concat", True),
+        ("stack_v8", "emb3", True),
+    )
+    middle_band_suffix: str = "+mb"
+    headline: Tuple[str, str] = ("stack_v8", "all7+mb")
+    paired_references: Tuple[Tuple[str, str], ...] = (
+        ("lr_embeddings", "concat"),
+        ("lr_v7", "v7_all"),
+        ("cnn_hmm_fused", "fused"),
+    )
+    inner_folds: int = 5
+    meta_C: float = 1.0
+    meta_l1_ratio: float = 0.0
+    meta_class_weight: str = "balanced"
+    imputation: str = "median"
+    pca_min_dims: int = 200
+    n_permutations: int = 1000
+    permutation_chunk: int = 10
+    n_bootstrap: int = 2000
+    seed: int = 42
+    expected_n_primary: int = 320
+    expected_n_happy: int = 174
+    expected_n_sad: int = 146
+    expected_majority: float = 0.544
+    expected_n_middle: int = 80
+    output_subdir: str = "stacking_v8"
+    meta_weights_file: str = "meta_weights.csv"
+    report_name: str = "EXPLORATORY_v8.txt"
+    figure_rows: str = "fig_v8_rows.png"
+    snapshot_name: str = "v8_checksums_before.txt"
+    snapshot_tops: Tuple[str, ...] = ("results", "models")
+    log_subdir: str = "logs"
+
+
+@dataclass
 class TrainingConfig:
     """Training configuration. Checkpoints are written under Config.paths.models_dir."""
 
@@ -978,6 +1076,7 @@ class RunnerConfig:
         "select_v4",
         "signal_v5",
         "drawing_v7",
+        "stacking_v8",
     )
 
 
@@ -1096,6 +1195,7 @@ class Config:
     select_v4: SelectV4Config = field(default_factory=SelectV4Config)
     signal_v5: SignalV5Config = field(default_factory=SignalV5Config)
     drawing_v7: V7Config = field(default_factory=V7Config)
+    stacking_v8: V8Config = field(default_factory=V8Config)
     training: TrainingConfig = field(default_factory=TrainingConfig)
     cv: CVConfig = field(default_factory=CVConfig)
     aggregate: AggregateConfig = field(default_factory=AggregateConfig)

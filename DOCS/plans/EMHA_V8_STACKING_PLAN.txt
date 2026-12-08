@@ -1,0 +1,177 @@
+EMHA -- VERSION 8 PLAN + BUILD PROMPT
+V7 IMPROVED: BLOCK STACKING + MIDDLE-BAND TRAINING DATA (EXPLORATORY, Deviation 10)
+================================================================================
+Author : Cyrel Jane A. Edaño           Adviser : Christian V. Maderazo, MEng
+Date   : 2026-12-08                     Repo    : Yeeejj/EMHA
+Branch : feat/stacking-v8 (from claude/loving-carson-0rtrkf, v7 code + caches)
+Status : BUILT (code + tests), nothing run on real data
+
+
+================================================================================
+0. STRAIGHT TALK FIRST
+================================================================================
+
+v7 was declared the last model version. v8 exists because I decided, after
+seeing v7, to fix the two weaknesses v7's own results exposed. The Deviation
+text says that plainly. A reviewer will see v8 as the eighth look at the same
+320 respondents, so it stays exploratory and v1 stays the primary model.
+
+What v7 showed (primary set n = 320, 174 HAPPY / 146 SAD, majority 0.544):
+  lr_v7/v7_all (headline)   macro-F1 0.572, acc 0.575, p = 0.006
+  lr_embeddings/concat (v1) macro-F1 0.576, acc 0.578, p = 0.008
+  theory blocks alone       0.427-0.527, none above chance
+  -> the only signal is the frozen ResNet18 embeddings. v7_all added it to
+     1,848 concatenated columns and PCA, so the weak blocks diluted it.
+
+Two fixes, nothing else:
+  F1 Block stacking. One model per feature block, combined by a small
+     meta-model fit on inner out-of-fold predictions. A useless block gets a
+     weight near zero instead of adding noise to one big PCA.
+  F2 More training data. The 80 middle-band respondents have valid binary
+     labels and fold assignments in folds.csv. v1-v7 never trained on them.
+     v8 adds them to the TRAINING folds only (about 256 -> 320 training
+     respondents per fold). Test respondents are exactly v1-v7's primary
+     set, so every number stays comparable. v5 and v6 showed clearer labels
+     do not carry a stronger signal, so the borderline labels are unlikely
+     to hurt.
+
+Honest expectation: accuracy 0.56-0.61. 70% is not realistic with this
+data; seven versions put the ceiling near 0.58. v8 is the last attempt
+either way: no v9, whatever the number.
+
+
+================================================================================
+1. FEATURE BLOCKS (all already cached; nothing new is computed)
+================================================================================
+  emb_drawing   v1 frozen ResNet18 embeddings, drawing family mean
+  emb_word      same, word family mean
+  emb_cursive   same, cursive family mean
+  handcrafted   v1 lr_handcrafted/all participant features
+  drawing_proj  v7 B1 (80)
+  writing_graph v7 B3 (36)
+  contrast      v7 B2 (76)
+Paths and loaders exactly as run_baselines.feature_sets and run_v7 use them.
+Middle-band rows come from the same caches (computed for all 400).
+
+
+================================================================================
+2. MODELS, ROWS AND THE ONE HEADLINE
+================================================================================
+Per outer fold k (folds.csv), training set T_k:
+  T_k = outer-train primary respondents (+ outer-train middle band for "+mb")
+  Test set = fold k's PRIMARY respondents only (identical to v1-v7).
+
+  base models   one run_baselines.fit_lr per block (StandardScaler, PCA when
+                > 200 dims, balanced LR, C by inner 5-fold CV on T_k only)
+  inner OOF     inner 5-fold split of T_k (stratified on label, seed 42 + k):
+                fit each base model on 4/5, predict logit P(SAD) on 1/5
+                -> 7 OOF logits per respondent of T_k
+  meta model    logistic regression on the 7 OOF logits, L2, C = 1.0 fixed
+                (config), class_weight balanced, no tuning
+  test          base models refit on all of T_k, test logits -> meta -> P(SAD)
+  threshold     0.5 on P(SAD), as v1-v7
+
+Rows (all reported, this order):
+  stack_v8 / all7+mb        THE HEADLINE (pre-declared, only test)
+  stack_v8 / all7           same, primary-only training   (isolates F2)
+  lr_v8    / emb_concat+mb  v1 lr_embeddings/concat + middle band (isolates F1)
+  stack_v8 / emb3+mb        stacking over the 3 embedding blocks only
+
+HEADLINE statistics (same as v7): macro-F1 with accuracy, balanced accuracy,
+ROC-AUC, 2,000-resample bootstrap CIs (seed 42), majority baseline, every
+fold, confusion matrix, permutation test N = 1,000 (labels shuffled within
+T_k, middle band included, test labels true, permutation_seed as v7), paired
+macro-F1 differences vs lr_embeddings/concat (v1), lr_v7/v7_all (v7) and
+cnn_hmm_fused/fused (v1).
+Other rows: bootstrap CIs only, no tests.
+Also descriptive: meta-model weights per block, mean over folds, with the
+number of folds where each weight is positive.
+
+
+================================================================================
+3. RULES (v7's R1-R7, R9, R10 unchanged, plus)
+================================================================================
+  R8' The middle band is used for TRAINING only. preflight asserts that no
+      middle-band respondent is in any test set and that test sets equal
+      v7's (n = 320, 174/146, majority 0.544).
+  R11 Meta-model inputs come only from inner OOF predictions on T_k. No
+      outer-test respondent touches a base model, the meta model or C.
+  R12 Nothing changes after a v8 number is seen. A bug fix is a logged
+      addendum, rerun once, both results reported.
+  R13 v8 is the last model version.
+
+
+================================================================================
+4. DEVIATION 10 TEXT (append to EVALUATION_PROTOCOL.md section 9 and commit
+   alone BEFORE any v8 code reads real data)
+================================================================================
+
+See EVALUATION_PROTOCOL.md section 9, item 10 (committed alone, 0d486e4).
+
+
+================================================================================
+5. CODE TO BUILD
+================================================================================
+  config.py          V8Config: blocks, meta_C = 1.0, inner_folds = 5,
+                     use_middle_band = True, n_permutations = 1000,
+                     n_bootstrap = 2000, seed = 42, output paths.
+  src/analysis/run_v8.py
+                     --step snapshot | preflight | fit | evaluate |
+                            permutation | report | compare
+                     Reuses run_baselines.fit_lr and feature loaders, run_v7's
+                     block loaders, metric/bootstrap/paired code, hash_tree.
+                     Writes only to results/stacking_v8/primary/,
+                     results/final/EXPLORATORY_v8.txt, fig_v8_rows.png,
+                     logs/v8_<step>_<UTC>.log.
+  tests/test_stacking_v8.py
+                     - no middle-band respondent in any test set; test sets
+                       equal v7's
+                     - flipping outer-test labels leaves test predictions
+                       identical (no leakage through base, meta or C)
+                     - meta inputs are inner-OOF only (a block of pure noise
+                       gets a weight near 0 on synthetic data; a block equal
+                       to the label gets the largest weight)
+                     - permutation shuffles only training labels
+  notebooks/colab_stacking_v8.ipynb
+                     Same layout as colab_drawing_v7.ipynb (prepare/finish).
+
+Runtime: v7's 1,000 permutations of v7_all took about 4.5 h. Stacking fits
+7 base models x 6 (inner OOF + refit) per fold, so expect 6-10 h of CPU for
+the permutation step. Keep the tab active; draws are saved in chunks and a
+rerun resumes.
+
+Build notes (2026-12-08, before any v8 code read real data):
+  N1 use_middle_band is carried per row in V8Config.rows (model, feature
+     set, middle band), so the "+mb" and primary-only rows share one config.
+  N2 PCA follows the plan's "> 200 dims" rule (V8Config.pca_min_dims, equal
+     to V7Config.pca_min_dims): the three 512-d embedding blocks and the
+     1,536-d emb_concat get PCA; handcrafted and the v7 blocks do not.
+  N3 Median imputation (as v7) only for the three v7 blocks; the v1 blocks
+     must have no NaN. lr_v8/emb_concat+mb is fit exactly like v1
+     lr_embeddings/concat (same fit_lr call, seed 42 + fold), plus the
+     middle band.
+  N4 Logits are log(p / (1 - p)) with p clipped by AggregateConfig.logit_eps.
+  N5 Meta-model inputs are the raw OOF logits, as planned (no scaling).
+     A base model that picks a small C gives compressed logits, so raw meta
+     weights are not comparable across blocks. meta_weights.csv and the
+     report also show each block's OOF-logit SD and weight x SD
+     (descriptive only; the model is unchanged).
+  N6 Runtime measured on synthetic data of the real size (320 primary +
+     80 middle band, same block widths, real C grid): one headline fit,
+     i.e. one permutation draw, takes about 89 s on one CPU core. 1,000
+     draws are about 25 CPU-hours: roughly 12 h on a 2-core Colab runtime,
+     3-4 h on 8 cores. The fit step (four rows) takes about 5 min on one
+     core. The plan's 6-10 h estimate was low.
+
+
+================================================================================
+6. HOW TO READ WHAT COMES OUT
+================================================================================
+  Headline above 0.578 and p < 0.05: best exploratory result of the study.
+    Report with CI and majority baseline; say which change helped from the
+    three isolating rows. v1 stays primary.
+  Headline about 0.57-0.58: stacking and extra training data did not move
+    the ceiling. Same conclusion as v7, from the strongest setup tried.
+  Headline below 0.57: the extra blocks or borderline labels hurt; report it.
+  In every case quote accuracy WITH the 0.544 majority baseline and the
+  balanced accuracy next to it.
