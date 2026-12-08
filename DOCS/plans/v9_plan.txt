@@ -4,7 +4,7 @@ V1 AND V2 IMPROVED, THEN COMBINED: A TWO-LEVEL CNN-HMM (EXPLORATORY, Deviation 1
 Author : Cyrel Jane A. Edaño           Adviser : Christian V. Maderazo, MEng
 Date   : 2026-12-08                     Repo    : Yeeejj/EMHA
 Branch : feat/hmm-v9 (from feat/stacking-v8, so Deviation 10 is already in the protocol)
-Status : PLAN, nothing built or run
+Status : BUILT on feat/hmm-v9 (tested on synthetic data only); not run on real data
 Replaces the earlier v9 draft (task-order only) from the same day.
 
 
@@ -321,8 +321,8 @@ STEP 4. src/analysis/run_v9.py with --step snapshot | preflight | fit |
     the headline vs paired_references; the 2 descriptive_pairs; per fold;
     confusion.
   permutation (headline only): N = 1000 in chunks of 100 saved as .npy,
-    resume on rerun. Draw d, fold k: y_train shuffled with
-    run_cnn.shuffled_labels(labels, train, permutation_seed(42, d, k)),
+    resume on rerun. Draw d, fold k: y_train permuted with
+    np.random.default_rng(permutation_seed(42, d, k)) as in run_v7,
     the SAME shuffled labels for across, word and cursive; fit_lr on the
     cached residual features with cv_labels = true labels; combine as in
     fit; score test with true labels; null = pooled macro-F1 (and
@@ -345,8 +345,9 @@ STEP 4. src/analysis/run_v9.py with --step snapshot | preflight | fit |
     Figure fig_v9_rows.png: macro-F1 with CI for v1, v2 and the 4 v9
     rows, majority line.
   Writes only under results/embeddings_v9/, results/hmm_v9/primary/,
-  results/final/EXPLORATORY_v9.txt, results/final/permutation_runs/
-  primary_v9/, logs/v9_<step>_<UTC>.log.
+  results/final/EXPLORATORY_v9.txt, results/final/fig_v9_rows.png,
+  logs/v9_<step>_<UTC>.log (the permutation draws go under
+  results/hmm_v9/primary/permutation/, as v7's do).
 
 STEP 5. tests/test_hmm_v9.py (synthetic roots from src/utils/synthetic.py):
   - columns_v9 uses no checkpoint and gives (W/16, 256) frames; rerun skips
@@ -388,8 +389,8 @@ file.
   EMHA_DATA_ROOT=D:\EMHA_Thesis\EMHA-1\DATASET
   EMHA_OUTPUT_ROOT=D:\EMHA_Thesis\run_outputs
 
-    python -m src.features.columns_v9 --device cuda      (Colab T4, or CPU)
     python -m src.analysis.run_v9 --step snapshot
+    python -m src.analysis.run_v9 --step columns --device cuda   (T4, or cpu)
     python -m src.analysis.run_v9 --step preflight
     python -m src.analysis.run_v9 --step fit
     python -m src.analysis.run_v9 --step evaluate
