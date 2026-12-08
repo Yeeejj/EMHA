@@ -538,6 +538,75 @@ class V7Config:
 
 
 @dataclass
+class HMMV9Config:
+    """Two-level CNN-HMM, v9, EXPLORATORY and post hoc -- see
+    src/features/columns_v9.py, src/models/hmm_v9.py, src/analysis/run_v9.py
+    and EVALUATION_PROTOCOL.md section 9, Deviation 11. Never part of the
+    primary claim; v1 stays the primary model.
+
+    Within-task level (improved v1): left-to-right column_layer column
+    sequences of every column_families crop from the FROZEN ImageNet
+    ResNet18 (column_weights; None = random init, tests only), the v1 CNN
+    input path without a checkpoint. Across-task level (improved v2): the 24
+    cached embedding_prefix embeddings per respondent in ALL_CELLS order.
+    Both levels: frames z-scored per cell with outer-train statistics
+    (sd_floor), then one label-free GaussianHMM per part (n_states,
+    pca_components, covariance_type, topology, n_restarts, n_iter, tol,
+    min_covar; fixed, no grid) read out as 75 values per sequence, then
+    run_baselines.fit_lr without PCA. within = mean of word and cursive
+    P(SAD); combined = mean of within and across. One headline; rows are
+    reported in order. expected_* are the real primary-set counts preflight
+    requires (skipped on synthetic roots). n_bootstrap and seed must equal
+    EvalConfig.n_bootstrap and TrainingConfig.seed. Listed in
+    RunnerConfig.fingerprint_exclude: v9 changes no v1 result.
+    """
+
+    analysis: str = "primary"
+    embedding_prefix: str = "resnet18"
+    column_layer: str = "layer3"
+    column_weights: Optional[str] = "IMAGENET1K_V1"
+    column_batch_size: int = 32
+    column_families: Tuple[str, ...] = ("word", "cursive")
+    n_states: int = 4
+    pca_components: int = 16
+    covariance_type: str = "diag"
+    topology: str = "left_right"
+    n_restarts: int = 5
+    n_iter: int = 200
+    tol: float = 1e-3
+    min_covar: float = 1e-3
+    sd_floor: float = 1e-6
+    parts: Tuple[str, ...] = ("across", "word", "cursive")
+    rows: Tuple[str, ...] = ("combined", "within", "across", "combined_raw")
+    headline: str = "combined"
+    model: str = "cnn_hmm_v9"
+    n_permutations: int = 1000
+    permutation_chunk: int = 100
+    n_bootstrap: int = 2000
+    seed: int = 42
+    paired_references: Tuple[Tuple[str, str], ...] = (
+        ("cnn_hmm_fused", "fused"),
+        ("cnn_hmm_v2", "task_order"),
+        ("lr_embeddings", "concat"),
+    )
+    descriptive_pairs: Tuple[Tuple[Tuple[str, str], Tuple[str, str]], ...] = (
+        (("cnn_hmm_v9", "within"), ("cnn_hmm_fused", "fused")),
+        (("cnn_hmm_v9", "across"), ("cnn_hmm_v2", "task_order")),
+    )
+    expected_n_primary: int = 320
+    expected_n_happy: int = 174
+    expected_n_sad: int = 146
+    expected_majority: float = 0.544
+    output_subdir: str = "hmm_v9"
+    columns_subdir: str = "embeddings_v9"
+    report_name: str = "EXPLORATORY_v9.txt"
+    figure_rows: str = "fig_v9_rows.png"
+    snapshot_name: str = "v9_checksums_before.txt"
+    snapshot_tops: Tuple[str, ...] = ("results", "models")
+    log_subdir: str = "logs"
+
+
+@dataclass
 class TrainingConfig:
     """Training configuration. Checkpoints are written under Config.paths.models_dir."""
 
@@ -978,6 +1047,7 @@ class RunnerConfig:
         "select_v4",
         "signal_v5",
         "drawing_v7",
+        "hmm_v9",
     )
 
 
@@ -1096,6 +1166,7 @@ class Config:
     select_v4: SelectV4Config = field(default_factory=SelectV4Config)
     signal_v5: SignalV5Config = field(default_factory=SignalV5Config)
     drawing_v7: V7Config = field(default_factory=V7Config)
+    hmm_v9: HMMV9Config = field(default_factory=HMMV9Config)
     training: TrainingConfig = field(default_factory=TrainingConfig)
     cv: CVConfig = field(default_factory=CVConfig)
     aggregate: AggregateConfig = field(default_factory=AggregateConfig)
