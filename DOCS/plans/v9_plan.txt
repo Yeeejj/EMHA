@@ -1,0 +1,429 @@
+EMHA -- VERSION 9 PLAN + BUILD PROMPT
+V1 AND V2 IMPROVED, THEN COMBINED: A TWO-LEVEL CNN-HMM (EXPLORATORY, Deviation 11)
+================================================================================
+Author : Cyrel Jane A. Edaño           Adviser : Christian V. Maderazo, MEng
+Date   : 2026-12-08                     Repo    : Yeeejj/EMHA
+Branch : feat/hmm-v9 (from feat/stacking-v8, so Deviation 10 is already in the protocol)
+Status : PLAN, nothing built or run
+Replaces the earlier v9 draft (task-order only) from the same day.
+
+
+================================================================================
+0. STRAIGHT TALK FIRST
+================================================================================
+
+The v8 plan said "no v9". v9 exists because I decided to go back to the
+CNN-HMM itself, since it is the thesis method and every version since v3
+moved away from it. The Deviation text says this plainly. v9 is the ninth
+look at the same 320 respondents, so it stays exploratory and v1 stays the
+primary model.
+
+The idea in one line: v1 and v2 each modeled one real order in the data,
+and both were built in a way that hid the signal. v9 fixes both the same
+way, then combines them.
+
+  v1 = WITHIN a writing image: the HMM reads the image left to right,
+       which is the direction the respondent wrote.
+  v2 = ACROSS the form: the HMM reads the 24 tasks in the order they were
+       done.
+  v9 = both levels, fixed, then averaged. A two-level CNN-HMM.
+
+v9 does not depend on v8. It can be built and run before or after v8.
+
+Honest expectation: macro-F1 0.53-0.59. The best any version reached is
+about 0.576 (lr_embeddings/concat, v1). v9's job is to show whether the
+CNN-HMM, built correctly at both levels, reaches that same signal or goes
+a bit past it. 70% is not realistic with this data.
+
+
+================================================================================
+1. WHAT WENT WRONG IN V1 AND V2
+================================================================================
+
+Primary set n = 320, 174 HAPPY / 146 SAD, majority 0.544.
+
+                         macro-F1  acc    bal.acc  AUC    perm p          SAD found
+  v1 cnn_hmm_fused/fused 0.434     0.534  0.501    0.485  0.714 (N = 20)  18 / 146
+  v2 cnn_hmm_v2/task_ord 0.480     0.537  0.512    0.487  0.584 (N = 100) 33 / 146
+  reference: lr_embeddings/concat 0.576, p = 0.008 (same frozen ResNet18)
+
+Shared problems (both versions):
+
+S1 The HMM modeled the CONTENT, not the person.
+   v1: each word or cursive cell is the same text for everyone, so the
+   columns mostly encode which letters are there.
+   v2: each frame is one of 24 different exercises, so the frames mostly
+   encode which exercise it is.
+   In both, the HAPPY and SAD HMMs learn the same content structure and
+   their likelihood ratio is close to noise. That fits AUC 0.485 / 0.487.
+   v9 checks this with one descriptive number per level (D1, section 6).
+
+S2 The setting was picked on about 38 respondents.
+   v1 compared 24 settings per family, v2 compared 18, on the inner
+   validation split (0.15 of ~256 outer-train = ~38). v2's winners scored
+   0.54-0.68 there and 0.48 on test, and the winner changed every fold.
+
+S3 The readout leaned to HAPPY.
+   Two class HMMs + Platt calibration on the same ~38 respondents. v1
+   called 281 of 320 respondents HAPPY; v2 called 252 HAPPY.
+
+v1 only:
+
+V1 The HMM read features from a CNN fine-tuned on the same images.
+   run_hybrid.py's own LIMITATION note: the HMMs were fit on layer3
+   features of images the CNN had trained on, so those features fit the
+   training labels better than new data would. Across v1-v7, frozen
+   ImageNet features are the only ones that beat chance.
+
+
+================================================================================
+2. THE FIXES (same three at both levels, plus one for v1)
+================================================================================
+
+G1 (v1 level) Frozen backbone.
+   Same layer (ResNet18 layer3, 256 channels, averaged over height -> one
+   256-value frame per left-to-right column) and the same eval transform
+   as v1, but from the frozen ImageNet ResNet18, no fine-tuning, no
+   checkpoint. No label touches the features.
+
+F1 Residual frames (fixes S1).
+   v2 level: for each of the 24 cells, z-score the 512 embedding values
+   with that cell's mean and SD over the fold's training respondents.
+   v1 level: for each of the 20 writing cells, z-score the 256 column
+   values with that cell's mean and SD over all columns of the training
+   respondents' crops of that cell.
+   A frame then says "how this respondent differs from everyone else on
+   this same task". Label-free; never fit on test respondents.
+
+F2 Fixed settings, no grid (fixes S2).
+   Both levels: 4 states, 16 PCA components, diagonal covariance,
+   left_right topology (writing goes left to right; the form is done in
+   one direction), 5 restarts. These are HMMConfig's defaults (v1's
+   settings) except the topology. Nothing is chosen on the inner split.
+
+F3 One shared HMM + logistic regression readout (fixes S3).
+   Per level (and per family at the v1 level), fit ONE GaussianHMM on
+   the training respondents' sequences without labels. Each sequence is
+   read out as 75 values:
+     - state occupancy: mean posterior per state               (4)
+     - transitions: expected stay counts (4) and move counts
+       (3) divided by (sequence length - 1)                    (7)
+     - per-state mean: posterior-weighted mean PCA frame       (4 x 16 = 64)
+   v2 level: one sequence per respondent -> 75 values.
+   v1 level: one sequence per crop -> 75 values per crop, averaged over
+   the respondent's crops of that family (word: 15 cells, cursive: 5).
+   Then run_baselines.fit_lr (StandardScaler, balanced LR, C by inner
+   5-fold CV on the training respondents, no PCA since 75 < 200) gives
+   P(SAD) for that part.
+
+Drawings stay out of the v1 level, as in v1 (left-to-right columns have
+no writing order in a drawing). They are in the v2 level (D1-D4 are the
+first four tasks of the sequence).
+
+Why everything is label-free up to the LR: the frozen CNN, the residual
+stats, the scaler/PCA and the HMMs never see a label. Under shuffled
+labels they come out identical, so a permutation draw only refits the
+three LRs. That is still a full refit of everything that uses labels,
+and it makes 1,000 draws affordable.
+
+
+================================================================================
+3. COMBINING, ROWS AND THE ONE HEADLINE
+================================================================================
+
+Per outer fold k (folds.csv, primary set), three LR parts:
+  across   v2 level, one LR on the 75 task-order values
+  word     v1 level, one LR on the 75 word-column values
+  cursive  v1 level, one LR on the 75 cursive-column values
+
+  within   = mean(P_word, P_cursive)          (v1's own fusion rule)
+  combined = mean(P_within, P_across)         (one vote per level)
+  SAD when P(SAD) >= 0.5, as in v1-v8. Equal weights, nothing fit.
+
+Rows (all reported, this order):
+  cnn_hmm_v9 / combined       THE HEADLINE (pre-declared, the only test)
+  cnn_hmm_v9 / within         v1 improved, alone
+  cnn_hmm_v9 / across         v2 improved, alone
+  cnn_hmm_v9 / combined_raw   same as headline without F1 (isolates the
+                              residual step at both levels)
+
+HEADLINE statistics (same style as v7/v8): macro-F1 with accuracy,
+balanced accuracy, ROC-AUC, 2,000-resample bootstrap CIs (seed 42),
+majority baseline, every fold, confusion matrix, permutation test
+N = 1,000 (outer-train labels shuffled with permutation_seed(seed, draw,
+fold), the same shuffle for all three parts in a draw, test labels true,
+inner CV stratified on the true labels as v7), paired macro-F1
+differences vs cnn_hmm_fused/fused (v1), cnn_hmm_v2/task_order (v2) and
+lr_embeddings/concat (v1).
+
+Descriptive only (bootstrap CIs, no tests):
+  the other three rows;
+  within - cnn_hmm_fused/fused   (did fixing v1 help?)
+  across - cnn_hmm_v2/task_order (did fixing v2 help?)
+  D1 content share per level (section 6);
+  D2 LR coefficient groups per part.
+
+
+================================================================================
+4. RULES (v7's R1-R7, R9, R10 unchanged, plus)
+================================================================================
+  R14 Residual stats, scaler, PCA and every HMM are fit on each fold's
+      outer-train primary respondents only. Test respondents are only
+      transformed. Middle-band respondents are not used anywhere.
+  R15 Settings are the fixed F2 values and the fixed equal-weight
+      combination. No grid, no tuning, no weights learned, no second
+      setting after a number is seen.
+  R16 v1-v8 outputs are never changed (hash_tree snapshot before, compare
+      after). v9 writes only to v9 paths. v1 checkpoints are not read.
+  R17 Nothing changes after a v9 number is seen. A bug fix is a logged
+      addendum, rerun once, both results reported.
+  R18 v9 is the last model version.
+
+
+================================================================================
+5. DEVIATION 11 TEXT (append to EVALUATION_PROTOCOL.md section 9 and commit
+   alone BEFORE any v9 code reads real data)
+================================================================================
+
+11. 2026-12-08 -- Exploratory analysis added after the v1-v7 results were
+   seen, although Deviation 10 named v8 the last model version: v9, a
+   two-level CNN-HMM that improves v1 (column sequences, Deviation 4) and
+   v2 (task order, Deviation 5) and combines them. The author added it to
+   return to the thesis method after v1 and v2 reached macro-F1 0.434 and
+   0.480. Within-task level (improved v1): left-to-right layer3 column
+   sequences of each word and cursive crop, extracted as in v1 but from
+   the frozen ImageNet ResNet18 (no fine-tuning). Across-task level
+   (improved v2): each respondent's 24 frozen ResNet18 embeddings in
+   ALL_CELLS order, as in v2. Both levels get the same three changes: (1)
+   residual frames: each cell's frames are z-scored with that cell's mean
+   and SD over the fold's outer-train respondents; (2) fixed settings: 4
+   states, 16 PCA components, diagonal covariance, left_right topology,
+   5 restarts, no grid selection; (3) readout: one GaussianHMM per level
+   (per family at the within-task level) is fit without labels on the
+   outer-train respondents' sequences, each sequence is described by mean
+   state occupancy, expected stay and move counts divided by its length
+   minus 1, and the posterior-weighted mean PCA frame per state (75
+   values; crop values averaged per respondent and family), and a
+   balanced logistic regression (run_baselines.fit_lr, C by inner 5-fold
+   CV on the outer-train respondents, no PCA) gives P(SAD) per part
+   (across, word, cursive). within = mean of word and cursive; combined =
+   mean of within and across; SAD when P(SAD) >= 0.5. Same folds.csv,
+   labels.csv, primary set (n = 320), seed 42; middle-band respondents
+   are not used. One pre-declared headline: cnn_hmm_v9/combined,
+   macro-F1, with accuracy, balanced accuracy, ROC-AUC, 2,000-resample
+   bootstrap CIs, the majority baseline, a permutation test (N = 1,000,
+   outer-train labels shuffled with permutation_seed; the frozen CNN,
+   residual stats and HMMs are label-free and identical under any
+   shuffle, so each draw refits the three logistic regressions) and
+   paired differences vs cnn_hmm_fused/fused, cnn_hmm_v2/task_order and
+   lr_embeddings/concat. Descriptive rows: within, across, and
+   combined_raw (no residual step). v1 remains the primary model; v2-v8
+   outputs are not changed. v9 is the last model version. Real results
+   seen: all v1-v7 results; [pick one when committing: "no v8 or v9
+   result exists." / "the v8 result; no v9 result exists."]
+
+
+================================================================================
+6. CURSOR PROMPT (paste as is)
+================================================================================
+
+--- prompt ---
+EMHA v9: two-level CNN-HMM, v1 and v2 improved and combined (exploratory,
+Deviation 11). Repo root D:\EMHA_Thesis\EMHA-1. Create branch feat/hmm-v9
+from origin/feat/stacking-v8.
+Read first: CLAUDE.md, EVALUATION_PROTOCOL.md section 9 (all), DOCS/plans/
+v2_result.txt, DOCS/plans/v9_plan.txt (this plan), src/models/cnn.py,
+src/models/hybrid.py (crop_sequences), src/training/run_hybrid.py
+(extract_set), src/training/run_hybrid_v2.py (load_sequences),
+src/models/hmm.py, src/training/run_baselines.py (fit_lr),
+src/analysis/run_v7.py (snapshot, compare, permutation chunks, report
+layout), src/analysis/permutation.py (permutation_seed, p_value),
+src/training/evaluator.py, scripts/hash_tree.py.
+Do not edit any of those files except config.py (new dataclass only) and
+the protocol (Deviation 11 only).
+
+STEP 0. I saved this plan as DOCS/plans/v9_plan.txt. Append its section 5
+text (Deviation 11, with the last sentence picked) to EVALUATION_PROTOCOL.md
+section 9. Commit the plan file and Deviation 11 alone:
+"docs(protocol): Deviation 11, v9 two-level CNN-HMM (exploratory)". Push.
+Stop and show me the commit before any code reads real data.
+
+STEP 1. Config. Add HMMV9Config to src/utils/config.py:
+  embedding_prefix "resnet18"; column_layer "layer3"; column_families
+  ("word", "cursive"); n_states 4; pca_components 16; covariance_type
+  "diag"; topology "left_right"; n_restarts 5; n_iter 200; tol 1e-3;
+  min_covar 1e-3; rows ("combined", "within", "across", "combined_raw");
+  headline "combined"; n_permutations 1000; perm_chunk 100;
+  n_bootstrap 2000; seed 42; paired_references (("cnn_hmm_fused","fused"),
+  ("cnn_hmm_v2","task_order"), ("lr_embeddings","concat"));
+  descriptive_pairs ((("cnn_hmm_v9","within"),("cnn_hmm_fused","fused")),
+  (("cnn_hmm_v9","across"),("cnn_hmm_v2","task_order")));
+  output_subdir "hmm_v9"; columns_subdir "embeddings_v9"; report_name
+  "EXPLORATORY_v9.txt". Add it to RunnerConfig.fingerprint_exclude like
+  HybridV2Config.
+
+STEP 2. src/features/columns_v9.py (new): frozen column sequences.
+  Build the ResNet18 backbone with ImageNet weights (use_pretrained True,
+  no checkpoint loaded, eval mode, no grad). For every word and cursive
+  crop of all 400 respondents (label-free, so extract once), use the same
+  dataset, eval transform and crop_sequences path as run_hybrid.extract_set
+  to get (W/16, 256) layer3 column frames. Save per family to
+  results/embeddings_v9/columns_<family>.npz: frames (sum of lengths,
+  256) float32, lengths, participant_id, cell, plus run settings and the
+  torchvision weights name. A rerun skips an existing file whose settings
+  match and refuses a mismatch. Print crop count, min/median/max length.
+  Stop with a clear message if any primary respondent lacks a writing
+  cell (no imputing). GPU if available, CPU works.
+    python -m src.features.columns_v9 [--device cuda]
+
+STEP 3. src/models/hmm_v9.py (new), no torch, no labels anywhere:
+  cell_stats(frames_by_cell, train_ids) -> {cell: (mean, sd)}; sd floor 1e-6.
+    For the v2 level a cell has one frame per respondent; for the v1 level
+    it pools every column of that cell's training crops.
+  residualize(seqs, cells, stats) -> z-scored copies.
+  class SharedHMM(cfg, seed): fit(seqs) = StandardScaler + PCA on the
+    stacked training frames, then hmmlearn GaussianHMM (LeftRightGaussianHMM
+    from hmm.py for left_right), n_restarts with random_state seed + r,
+    keep the best training log-likelihood (HMMClassifier._fit_class rule).
+    features(seqs) -> (n, 75) with fixed column names: occupancy_s0..3,
+    stay_s0..3, move_s0_s1..move_s2_s3, mean_s<k>_pc<j>.
+    gamma from predict_proba; xi (T-1, K, K) from a small log-space
+    forward-backward helper written here from startprob_, transmat_ and
+    the per-frame emission log-likelihoods (hmmlearn's
+    _compute_log_likelihood; check the installed version). stay_k =
+    sum_t xi[t,k,k] / (T-1), move_k = sum_t xi[t,k,k+1] / (T-1),
+    state mean_k = sum_t gamma[t,k] z_t / max(sum_t gamma[t,k], 1e-6).
+  respondent_means(crop_features, crop_meta) -> one row per respondent,
+    mean over that family's crops.
+
+STEP 4. src/analysis/run_v9.py with --step snapshot | preflight | fit |
+  evaluate | permutation | report | compare, same layout as run_v7.
+  preflight: n = 320, 174/146, majority 0.544; folds/labels SHA-256
+    unchanged; every primary respondent has all 24 embedding cells and all
+    20 column cells; v1 (results/hybrid/primary) and v2
+    (results/hybrid_v2/primary) predictions found for the paired diffs.
+  fit, per outer fold k:
+    For residual in (True, False):
+      across: v2 sequences (run_hybrid_v2.load_sequences) -> [cell_stats on
+        outer-train -> residualize] -> SharedHMM on outer-train -> features.
+      word, cursive: column sequences -> [cell_stats on outer-train ->
+        residualize] -> SharedHMM per family on outer-train crops ->
+        crop features -> respondent_means.
+      Cache each part's train/test feature matrices as
+        results/hmm_v9/primary/features/<part>_<raw|res>_fold<k>.npz.
+      fit_lr(pca=False, seed=42+k) per part on outer-train -> test P(SAD).
+    within = mean(word, cursive); combined = mean(within, across).
+    Rows: combined, within, across from residual=True; combined_raw from
+    residual=False. predictions.csv with run_baselines.PRED_COLUMNS,
+    model "cnn_hmm_v9", feature_set = row name. Also save the per-part
+    probabilities in parts.csv (descriptive).
+  evaluate: evaluator metrics + bootstrap for the 4 rows; paired diffs for
+    the headline vs paired_references; the 2 descriptive_pairs; per fold;
+    confusion.
+  permutation (headline only): N = 1000 in chunks of 100 saved as .npy,
+    resume on rerun. Draw d, fold k: y_train shuffled with
+    run_cnn.shuffled_labels(labels, train, permutation_seed(42, d, k)),
+    the SAME shuffled labels for across, word and cursive; fit_lr on the
+    cached residual features with cv_labels = true labels; combine as in
+    fit; score test with true labels; null = pooled macro-F1 (and
+    accuracy). joblib over draws, threads pinned to 1.
+    p = (1 + #{null >= obs}) / (1 + N). After the first chunk print the
+    elapsed time and a projected total.
+  report: results/final/EXPLORATORY_v9.txt, first line exactly
+    "EXPLORATORY, POST HOC (Deviation 11). Not part of the primary claim;
+    the primary model remains CNN-HMM v1 (cnn_hmm_fused/fused)."
+    Then: data summary; a table with v1 and v2 (read from their
+    metrics.csv files, never retyped) and the 4 v9 rows; headline with
+    CIs, majority baseline, permutation p and paired diffs; the two
+    descriptive pairs; per fold; confusion; part probabilities summary.
+    Descriptive:
+      D1 content share per level: on each fold's outer-train RAW frames
+         after StandardScaler, between-cell variance / total variance
+         (v2 level: 24 cells; v1 level: 20 cells); mean over folds.
+      D2 mean |coef| over folds per part for the occupancy, transition and
+         state-mean groups.
+    Figure fig_v9_rows.png: macro-F1 with CI for v1, v2 and the 4 v9
+    rows, majority line.
+  Writes only under results/embeddings_v9/, results/hmm_v9/primary/,
+  results/final/EXPLORATORY_v9.txt, results/final/permutation_runs/
+  primary_v9/, logs/v9_<step>_<UTC>.log.
+
+STEP 5. tests/test_hmm_v9.py (synthetic roots from src/utils/synthetic.py):
+  - columns_v9 uses no checkpoint and gives (W/16, 256) frames; rerun skips
+  - v2-level order equals ALL_CELLS; v1-level cells are the 20 writing cells
+  - cell_stats use outer-train respondents only (changing a test
+    respondent's frames leaves stats and train features identical)
+  - flipping every outer-test label leaves all test predictions identical
+  - SharedHMM features are identical under a label shuffle
+  - xi helper matches a brute-force computation on a tiny 2-state HMM
+  - 75 feature columns with the fixed names; respondent_means averages
+    the right crops
+  - combined equals mean(mean(word, cursive), across) for 3 random
+    respondents per fold
+  - on synthetic data where one cell is shifted for SAD, combined
+    separates the classes (AUC > 0.8); on pure noise it does not (AUC
+    within 0.35-0.65)
+  - permutation shuffles only training labels, the same shuffle for all
+    three parts; p formula
+  - running v9 on a synthetic root that holds v1-v8 outputs leaves them
+    byte-identical (hash_tree)
+  pytest full suite, black, flake8 clean.
+
+STEP 6. notebooks/colab_hmm_v9.ipynb: thin notebook, same prepare/finish
+  layout as colab_drawing_v7.ipynb. prepare = columns_v9 on GPU; finish =
+  the run_v9 steps on CPU.
+
+Commit in small steps. Show me the diff summary before merging. Ask before
+anything destructive. Never claim a number you did not read from an output
+file.
+--- end ---
+
+
+================================================================================
+7. RUN
+================================================================================
+  Needs run_outputs/results/embeddings/resnet18_{drawing,word,cursive}.npz
+  and the v1/v2 predictions (all from earlier runs). The column caches are
+  new (STEP 2).
+  EMHA_DATA_ROOT=D:\EMHA_Thesis\EMHA-1\DATASET
+  EMHA_OUTPUT_ROOT=D:\EMHA_Thesis\run_outputs
+
+    python -m src.features.columns_v9 --device cuda      (Colab T4, or CPU)
+    python -m src.analysis.run_v9 --step snapshot
+    python -m src.analysis.run_v9 --step preflight
+    python -m src.analysis.run_v9 --step fit
+    python -m src.analysis.run_v9 --step evaluate
+    python -m src.analysis.run_v9 --step permutation --n-jobs -1
+    python -m src.analysis.run_v9 --step report
+    python -m src.analysis.run_v9 --step compare
+
+  Rough runtime (the logs give the real numbers):
+    columns_v9: 8,000 writing crops through ResNet18 up to layer3. A few
+      minutes on a T4, about 20-40 min on CPU.
+    fit: 5 folds x 2 (residual / raw) x 3 shared HMMs, 5 restarts each.
+      The column HMMs see the most frames, so expect 10-30 min on CPU.
+    permutation: only 3 LRs per fold per draw, about 45-90 min for 1,000
+      draws on CPU. Keep the tab active; chunks resume.
+
+
+================================================================================
+8. HOW TO READ WHAT COMES OUT
+================================================================================
+  Headline above 0.578 and p < 0.05: best CNN-HMM result of the study,
+    and the best result overall. Report it with CI and the majority
+    baseline. Use within, across and combined_raw to say which part and
+    which fix helped. v1 stays primary; this is exploratory.
+  Headline about 0.55-0.578 with p < 0.05: the two-level CNN-HMM reaches
+    the same signal the frozen embeddings gave in v1. Useful finding: the
+    hybrid works once it models how a respondent differs on each task,
+    not what the task is.
+  Headline above v1/v2 but p >= 0.05: the fixes helped the HMM, but not
+    enough to tell apart from chance. Same conclusion as v7.
+  Headline at or below v2 (0.480): neither order carries emotion signal
+    even when modeled properly. Report it.
+  Descriptive pairs: within vs v1 and across vs v2 tell whether each fix
+    worked on its own level. D1 tells whether "the HMM modeled content"
+    (S1) is a fair explanation for v1/v2 in the discussion chapter: a
+    content share above about 0.5 supports it.
+  In every case quote accuracy WITH the 0.544 majority baseline and the
+  balanced accuracy next to it.
