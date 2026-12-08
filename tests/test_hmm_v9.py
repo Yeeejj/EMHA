@@ -467,3 +467,28 @@ def test_check_config_rejects_bad_settings(monkeypatch):
     monkeypatch.setattr(config.hmm_v9, "headline", "nope")
     with pytest.raises(ValueError, match="headline"):
         v9.check_config(config)
+
+
+def test_notebook_uses_no_undefined_names():
+    """The cells run top to bottom in one namespace: pyflakes on their
+    concatenation must find no undefined name (e.g. a leftover v7 FORCE)."""
+    import io
+    from contextlib import redirect_stdout
+    from pathlib import Path
+
+    from pyflakes.api import check
+    from pyflakes.reporter import Reporter
+
+    root = Path(__file__).resolve().parents[1]
+    nb = json.loads((root / "notebooks" / "colab_hmm_v9.ipynb").read_text())
+    code = "\n".join(
+        "".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"
+    )
+    code = "\n".join(
+        "pass" if line.lstrip().startswith(("!", "%")) else line
+        for line in code.splitlines()
+    )
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out):
+        check(code, "colab_hmm_v9", Reporter(out, err))
+    assert "undefined name" not in out.getvalue(), out.getvalue()
