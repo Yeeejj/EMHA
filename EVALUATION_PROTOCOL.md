@@ -579,3 +579,26 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    line_valley_frac, baseline_outlier_frac). The three feature caches are
    recomputed once (--force) and the debug check is repeated before fit.
    No other part of v7 changes.
+
+10. 2026-12-08 — Exploratory analysis added after all v1-v7 results were
+   seen, although Deviation 9 named v7 the last model version: v8. The
+   author added it after v7 showed that the only above-chance signal came
+   from the v1 frozen ResNet18 embeddings and that v7_all diluted it among
+   1,848 concatenated columns. v8 changes two things and nothing else: (1)
+   block stacking: one logistic regression per cached feature block
+   (embeddings of the drawing, word and cursive families, lr_handcrafted
+   features, and v7's drawing_proj, writing_graph and contrast blocks,
+   each fit as run_baselines.fit_lr), combined by a logistic meta-model
+   (L2, C = 1.0, class_weight balanced, not tuned) fit on inner 5-fold
+   out-of-fold logits of the training respondents; (2) the 80 middle-band
+   respondents are added to the training folds (their folds.csv outer_fold)
+   and never to a test set. Test sets are exactly the v1-v7 primary-set
+   folds (n = 320). Same folds.csv, labels.csv, seed 42 and 0.5 threshold.
+   One pre-declared headline: stack_v8/all7+mb, macro-F1, with accuracy,
+   balanced accuracy, ROC-AUC, bootstrap CIs, the majority baseline, a
+   permutation test (N = 1,000, labels shuffled within training
+   respondents) and paired differences vs lr_embeddings/concat,
+   lr_v7/v7_all and cnn_hmm_fused/fused. Three descriptive rows isolate
+   each change. v1 remains the primary model; v2-v7 outputs are not
+   changed. v8 is the last model version. Real results seen: all v1-v7
+   results; no v8 result exists.
