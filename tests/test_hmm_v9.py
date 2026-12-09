@@ -492,3 +492,39 @@ def test_notebook_uses_no_undefined_names():
     with redirect_stdout(out):
         check(code, "colab_hmm_v9", Reporter(out, err))
     assert "undefined name" not in out.getvalue(), out.getvalue()
+
+
+def test_compare_lists_other_runs_but_still_fails_on_anything_else(run_root):
+    root, _, _, _ = run_root
+    v8_dir = root / "results" / "stacking_v8" / "primary" / "permutation"
+    v8_dir.mkdir(parents=True)
+    (v8_dir / "draws_00180.npy").write_bytes(b"v8 chunk")
+    try:
+        diff = v9.step_compare(config)
+        chunk = "results/stacking_v8/primary/permutation/draws_00180.npy"
+        assert diff["other_runs"] == [f"new_outside_allowed: {chunk}"]
+        assert not diff["new_outside_allowed"] and not diff["changed"]
+        stray = root / "results" / "baselines" / "primary" / "stray.csv"
+        stray.write_text("x")
+        try:
+            with pytest.raises(RuntimeError, match="compare FAILED"):
+                v9.step_compare(config)
+        finally:
+            stray.unlink()
+        preds = root / "results" / "baselines" / "primary" / "predictions.csv"
+        original = preds.read_bytes()
+        preds.write_bytes(original + b"\n")
+        try:
+            with pytest.raises(RuntimeError, match="compare FAILED"):
+                v9.step_compare(config)
+        finally:
+            preds.write_bytes(original)
+    finally:
+        (v8_dir / "draws_00180.npy").unlink()
+    assert not v9.step_compare(config)["other_runs"]
+
+
+def test_other_runs_setting_must_be_a_narrow_folder(monkeypatch):
+    monkeypatch.setattr(config.hmm_v9, "compare_other_runs", ("results/",))
+    with pytest.raises(ValueError, match="compare_other_runs"):
+        v9.check_config(config)

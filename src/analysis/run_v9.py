@@ -96,7 +96,7 @@ ROWS = {
     "combined_raw": "raw",
 }
 FEATURE_GROUPS = ("occupancy", "stay", "move", "mean")
-EXECUTION_KEYS = ("permutation_chunk", "column_batch_size")
+EXECUTION_KEYS = ("permutation_chunk", "column_batch_size", "compare_other_runs")
 SAD, HAPPY = "SAD", "HAPPY"
 NO_REFERENCE = "reference not found"
 REPORT_HEADER = (
@@ -197,6 +197,17 @@ def check_config(cfg=config) -> None:
     for model, _ in h.paired_references:
         if model not in v3.REFERENCE_SOURCES:
             raise ValueError(f"no reference source for {model}")
+    for prefix in h.compare_other_runs:
+        parts = prefix.rstrip("/").split("/")
+        if (
+            not prefix.endswith("/")
+            or len(parts) < 2
+            or parts[0] not in h.snapshot_tops
+        ):
+            raise ValueError(
+                f"compare_other_runs entry {prefix!r} must be a sub-folder of "
+                f"{h.snapshot_tops}, ending in '/'"
+            )
 
 
 # ---------------------------------------------------------------- settings
@@ -1092,17 +1103,34 @@ def step_compare(cfg=config) -> dict:
     path = snapshot_path(cfg)
     if not path.is_file():
         raise FileNotFoundError(f"{path} not found; run --step snapshot first")
+    check_config(cfg)
+    other = tuple(cfg.hmm_v9.compare_other_runs)
+    own = tuple(allowed_new(cfg))
+    if any(o.startswith(own) or a.startswith(other) for o in other for a in own):
+        raise ValueError("compare_other_runs overlaps a v9 output path")
     diff = hash_tree.compare(
         Path(cfg.paths.output_root),
         path,
         list(cfg.hmm_v9.snapshot_tops),
         allowed_new(cfg),
     )
+    diff["other_runs"] = []
+    for key in ("changed", "missing", "new_outside_allowed"):
+        mine = [p for p in diff[key] if not p.startswith(other)]
+        diff["other_runs"] += [f"{key}: {p}" for p in diff[key] if p.startswith(other)]
+        diff[key] = mine
     for key, paths in diff.items():
         print(f"{key}: {len(paths)}")
     for key in ("changed", "missing", "new_outside_allowed"):
         for p in diff[key]:
             print(f"  {key}: {p}")
+    if diff["other_runs"]:
+        print(
+            "other_runs: written by another run under "
+            f"{', '.join(other)} (v9 has no path there); listed, not a failure:"
+        )
+        for p in diff["other_runs"]:
+            print(f"  {p}")
     if any(diff[k] for k in ("changed", "missing", "new_outside_allowed")):
         raise RuntimeError("compare FAILED: v9 changed or added files outside v9 paths")
     print("OK")

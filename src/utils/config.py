@@ -603,6 +603,11 @@ class HMMV9Config:
     figure_rows: str = "fig_v9_rows.png"
     snapshot_name: str = "v9_checksums_before.txt"
     snapshot_tops: Tuple[str, ...] = ("results", "models")
+    # Output folders of OTHER runs that may write while v9 runs (v8's
+    # permutation ran on the same Drive root, 2026-12-08/09). compare lists
+    # their changes as "other run" instead of failing; v9 code has no path
+    # into them. Not a model setting (run_v9.EXECUTION_KEYS).
+    compare_other_runs: Tuple[str, ...] = ("results/stacking_v8/",)
     log_subdir: str = "logs"
 
 

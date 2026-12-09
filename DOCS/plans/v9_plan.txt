@@ -428,3 +428,18 @@ file.
     content share above about 0.5 supports it.
   In every case quote accuracy WITH the 0.544 majority baseline and the
   balanced accuracy next to it.
+
+
+================================================================================
+BUILD NOTE, 2026-12-09 (after the v9 run; no v9 number or setting changed)
+================================================================================
+  The v8 permutation ran on the same Drive output root while v9 ran. v9's
+  compare flagged only files under results/stacking_v8/ (new permutation
+  chunks and v8's fit_log.csv) and failed; nothing in v1-v7 changed or went
+  missing, and v9's own 86 files were all in v9 paths. v9 code has no path
+  into results/stacking_v8/. compare now lists changes under
+  HMMV9Config.compare_other_runs ("results/stacking_v8/") as "other_runs"
+  instead of failing on them; any other change, missing file or new file
+  outside v9 paths still fails. compare_other_runs is an execution key, so
+  run_config.json and every v9 result are unchanged. Rerun only
+  --step compare.
