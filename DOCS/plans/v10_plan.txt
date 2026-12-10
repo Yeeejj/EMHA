@@ -5,7 +5,8 @@ Author : Cyrel Jane A. Edaño           Adviser : Christian V. Maderazo, MEng
 Date   : 2026-12-08                     Repo    : Yeeejj/EMHA
 Branch : feat/confident-v10 (from feat/hmm-v9, so Deviations 10 and 11 are
          already in the protocol)
-Status : PLAN, nothing built or run
+Status : BUILT and tested on synthetic data (2026-12-10); not run on real
+         data yet. Build notes in section 8.
 
 
 ================================================================================
@@ -359,3 +360,37 @@ file.
   asks "so is it 70%?", the answer is: "On all respondents, 57.8%. On the
   30% the model is most confident about, __%. The target was set for all
   respondents and wasn't met."
+
+
+================================================================================
+8. BUILD NOTES (2026-12-10; where the build is more specific than the plan)
+================================================================================
+  - Deviation 12 was committed on 2026-12-10 with "the v8 and v9 results
+    exist" picked, and ends "Real results seen: all v1-v9 results; no v10
+    result exists." like Deviations 10 and 11.
+  - The feature matrix is run_baselines._embedding_sets(...)["concat"],
+    the same function feature_sets() calls, so handcrafted features are not
+    needed. On synthetic data the refit matches the saved v1 predictions to
+    about 1e-17.
+  - fit also writes reproduction.csv (max abs diff per fold) and
+    cutoffs.csv (t_k(c) for every coverage and curve point). fit re-checks
+    the reproduction and stops if it fails, like preflight.
+  - Metric definitions (selective_v10.py): balanced accuracy = mean of the
+    recalls of the classes present among the answered (as scikit-learn);
+    macro-F1 over both classes with zero_division 0. Point estimates and
+    bootstrap resamples share one code path. The bootstrap resamples all
+    320 respondents with the same draws for every coverage and row.
+  - Permutation: a draw where nobody is answered (NaN) counts as >= the
+    observed value, which can only raise p. permutation.csv reports how
+    many there were.
+  - Pooled rows (D-d) are skipped, never merged, when a file's respondents
+    or labels differ from v10's; the status is printed in the report.
+  - The report opens with the EXPLORATORY line, then the title. Every line
+    with an accuracy goes through one formatter that adds coverage
+    (nominal and realized), n answered with HAPPY/SAD, answered majority
+    and full-set accuracy (R22; tested). Section 7 prints the paper
+    sentence filled in from the output files.
+  - Notebook: MODE "all" runs snapshot (skipped if present) -> preflight ->
+    fit -> evaluate -> permutation -> report -> compare and stops at the
+    first error; "resume" reruns permutation -> report -> compare after a
+    disconnect.
