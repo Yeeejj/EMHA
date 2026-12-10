@@ -612,6 +612,61 @@ class HMMV9Config:
 
 
 @dataclass
+class V10Config:
+    """Confident predictions only (selective classification), v10,
+    EXPLORATORY and post hoc -- see src/analysis/selective_v10.py,
+    src/analysis/run_v10.py and EVALUATION_PROTOCOL.md section 9, Deviation
+    12. No new model: v1's `model` (lr_embeddings/concat) is refit exactly
+    as run_baselines does (test P(SAD) must match the saved v1 predictions
+    within reproduce_tol), inner_folds-fold out-of-fold P(SAD) of the
+    outer-train respondents (StratifiedKFold, shuffle, random_state
+    inner_seed_base + fold, true labels) give the cut-off: the (1 - c)
+    quantile of their confidence |P(SAD) - 0.5|. A test respondent is
+    answered at coverage c when its confidence is at or above the cut-off;
+    answered respondents are SAD when P(SAD) >= AggregateConfig.threshold
+    (not repeated here). coverages and headline_coverage are fixed by
+    Deviation 12; curve is descriptive. pooled_rows are saved predictions
+    (model, feature_set, path relative to output_root) given the pooled
+    top-c variant only, never retrained. expected_* are the real
+    primary-set counts preflight requires (skipped on synthetic roots).
+    n_bootstrap and seed must equal EvalConfig.n_bootstrap and
+    TrainingConfig.seed. Listed in RunnerConfig.fingerprint_exclude: v10
+    changes no v1 result.
+    """
+
+    analysis: str = "primary"
+    model: Tuple[str, str] = ("lr_embeddings", "concat")
+    embedding_prefix: str = "resnet18"
+    coverages: Tuple[float, ...] = (1.0, 0.5, 0.3, 0.2, 0.1)
+    headline_coverage: float = 0.3
+    curve: Tuple[float, ...] = (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1)
+    inner_folds: int = 5
+    inner_seed_base: int = 42
+    reproduce_tol: float = 1e-9
+    n_permutations: int = 1000
+    perm_chunk: int = 100
+    n_bootstrap: int = 2000
+    seed: int = 42
+    pooled_rows: Tuple[Tuple[str, str, str], ...] = (
+        ("cnn_hmm_fused", "fused", "results/hybrid/primary/predictions.csv"),
+        ("lr_v7", "v7_all", "results/drawing_v7/primary/predictions.csv"),
+        ("stack_v8", "all7+mb", "results/stacking_v8/primary/predictions.csv"),
+        ("cnn_hmm_v9", "combined", "results/hmm_v9/primary/predictions.csv"),
+    )
+    target_accuracy: float = 0.70
+    expected_n_primary: int = 320
+    expected_n_happy: int = 174
+    expected_n_sad: int = 146
+    expected_majority: float = 0.544
+    output_subdir: str = "confident_v10"
+    report_name: str = "EXPLORATORY_v10.txt"
+    figure_coverage: str = "fig_v10_coverage.png"
+    snapshot_name: str = "v10_checksums_before.txt"
+    snapshot_tops: Tuple[str, ...] = ("results", "models")
+    log_subdir: str = "logs"
+
+
+@dataclass
 class TrainingConfig:
     """Training configuration. Checkpoints are written under Config.paths.models_dir."""
 
@@ -1053,6 +1108,7 @@ class RunnerConfig:
         "signal_v5",
         "drawing_v7",
         "hmm_v9",
+        "confident_v10",
     )
 
 
@@ -1172,6 +1228,7 @@ class Config:
     signal_v5: SignalV5Config = field(default_factory=SignalV5Config)
     drawing_v7: V7Config = field(default_factory=V7Config)
     hmm_v9: HMMV9Config = field(default_factory=HMMV9Config)
+    confident_v10: V10Config = field(default_factory=V10Config)
     training: TrainingConfig = field(default_factory=TrainingConfig)
     cv: CVConfig = field(default_factory=CVConfig)
     aggregate: AggregateConfig = field(default_factory=AggregateConfig)
