@@ -1054,8 +1054,8 @@ def step_report(cfg=config) -> Path:
     model = "/".join(c.model)
 
     lines = [
-        "EMHA v10 -- confident predictions only (selective classification)",
         REPORT_HEADER,
+        "EMHA v10 -- confident predictions only (selective classification)",
         "",
         "1. Data and setting",
         f"  primary set {len(ctx.primary)} (HAPPY {int((~sad).sum())}, SAD "
