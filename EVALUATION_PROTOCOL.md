@@ -638,3 +638,34 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    combined_raw (no residual step). v1 remains the primary model; v2-v8
    outputs are not changed. v9 is the last model version. Real results
    seen: all v1-v7 results; no v8 or v9 result exists.
+
+12. 2026-12-10 -- Exploratory analysis added after all v1-v7 results were
+   seen and after v8 and v9 were built; the v8 and v9 results exist: v10,
+   selective classification on the v1 lr_embeddings/concat model. No new
+   model is trained. Per outer fold (folds.csv, primary set, n = 320), the
+   v1 model is refit exactly as in run_baselines (and must reproduce the
+   saved v1 test predictions), and inner 5-fold out-of-fold P(SAD) are
+   computed for the outer-train respondents (StratifiedKFold, shuffle,
+   random_state 42 + fold, true labels). Confidence is |P(SAD) - 0.5|. For
+   a coverage c, the cut-off is the (1 - c) quantile of the outer-train
+   inner out-of-fold confidence; test respondents at or above it are
+   answered, the rest abstain; answered respondents are SAD when P(SAD) >=
+   0.5. Coverages: 1.0, 0.5, 0.3, 0.2, 0.1. One pre-declared headline:
+   accuracy on the answered respondents at coverage 0.30, with realized
+   coverage, the HAPPY/SAD counts and majority rate of the answered
+   respondents, balanced accuracy, macro-F1, per-class recall,
+   2,000-resample participant bootstrap CIs and a permutation test (N =
+   1,000; outer-train labels shuffled with permutation_seed, outer model,
+   inner out-of-fold predictions and cut-off all refit on the shuffled
+   labels, answered test respondents scored against true labels).
+   Descriptive: the other coverages, a coverage curve (1.0 to 0.1 in steps
+   of 0.1), a pooled top-30% variant, and the same pooled method applied
+   to the saved predictions of cnn_hmm_fused/fused, lr_v7/v7_all and, if
+   they exist, stack_v8/all7+mb and cnn_hmm_v9/combined. Every accuracy is
+   reported with its coverage, the answered-set majority rate and the
+   full-set accuracy. v1 remains the primary model; v2-v9 outputs are not
+   changed. Reason: no version reached the 70% target on all respondents;
+   v10 reports how accurate the study's best model is on the respondents
+   it is most confident about, which is a reportable quantity only if the
+   coverage is fixed in advance. Real results seen: all v1-v9 results; no
+   v10 result exists.

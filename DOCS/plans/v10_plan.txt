@@ -1,0 +1,361 @@
+EMHA -- VERSION 10 PLAN + BUILD PROMPT
+CONFIDENT PREDICTIONS ONLY (SELECTIVE CLASSIFICATION) (EXPLORATORY, Deviation 12)
+================================================================================
+Author : Cyrel Jane A. Edaño           Adviser : Christian V. Maderazo, MEng
+Date   : 2026-12-08                     Repo    : Yeeejj/EMHA
+Branch : feat/confident-v10 (from feat/hmm-v9, so Deviations 10 and 11 are
+         already in the protocol)
+Status : PLAN, nothing built or run
+
+
+================================================================================
+0. STRAIGHT TALK FIRST
+================================================================================
+
+v10 is not a new model. It takes the best model the study has, v1's
+lr_embeddings/concat (frozen ResNet18 + logistic regression, the only
+model that beat chance), and lets it say "not sure" on the respondents
+where its prediction is weakest. Accuracy is then reported on the
+respondents it does answer, ALWAYS next to how many it answered.
+
+This is called selective classification (also "classification with a
+reject option"). It's a normal, defensible way to report a weak
+classifier, as long as three things hold:
+  1. The coverage levels (how many respondents get an answer) are fixed
+     in writing before any v10 number exists.
+  2. The decision to answer or abstain uses only the model's own output,
+     never a label, and its cut-off comes from training respondents only.
+  3. Every accuracy is quoted with its coverage, its CI, the majority
+     rate of the answered respondents, and the full-set accuracy (0.578).
+
+Where it should land (simulation of a classifier with v1's AUC on this
+class balance, NOT our data):
+  coverage   100%   50%    30%    20%    10%
+  AUC 0.58   ~56%   ~59%   ~61%   ~62%   ~64%
+  AUC 0.60   ~57%   ~61%   ~64%   ~66%   ~68%
+At 30% coverage the answered group is about 96 respondents, so the 95% CI
+is roughly +/- 10 points. Expect a result like "about 62% [52%, 71%] on
+the 30% most confident respondents". That's "near 70%" on part of the
+sample, stated honestly. It is not 70% on everyone, and the paper says so.
+
+This is the tenth look at the same 320 respondents. It reuses an existing
+model and changes only how its output is reported, but the panel can still
+ask about it. Deviation 12 says plainly that it was added after v1-v7 were
+seen and after v8 and v9 were built.
+
+
+================================================================================
+1. WHAT V10 DOES
+================================================================================
+
+Model: v1 lr_embeddings/concat, unchanged. run_baselines.fit_lr with
+pca=True, seed = config.training.seed + fold, on the same
+feature_sets(cfg) "lr_embeddings"/"concat" matrix, same folds.csv,
+labels.csv and primary set (n = 320, 174 HAPPY / 146 SAD).
+
+Per outer fold k:
+  a) Refit the v1 model on outer-train exactly as run_baselines does.
+     Test P(SAD) must equal results/baselines/primary/predictions.csv
+     (lr_embeddings, concat, fold k) to within 1e-9. preflight stops if
+     not. (v5 already reproduced this model exactly, so it should match.)
+  b) Inner out-of-fold P(SAD) for outer-train respondents: inner 5-fold
+     StratifiedKFold on outer-train (shuffle, random_state 42 + k, true
+     labels), fit_lr on 4/5 with the same settings, predict the 1/5.
+  c) Confidence = |P(SAD) - 0.5|.
+  d) For each coverage c in COVERAGES: t_k(c) = the (1 - c) quantile of
+     the inner OOF confidence of outer-train respondents. A test
+     respondent is ANSWERED at coverage c when its confidence >= t_k(c).
+     c = 1.0 means everyone is answered (t = 0).
+  e) Answered respondents get the usual label: SAD when P(SAD) >= 0.5.
+     The 0.5 threshold does not move.
+
+No test label is used anywhere in a, b, c or d. The cut-off comes from
+training respondents, so the realized test coverage is close to c but not
+exact. It's reported as is.
+
+COVERAGES (fixed now): 1.0, 0.5, 0.3, 0.2, 0.1
+CURVE (descriptive):   1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1
+
+
+================================================================================
+2. THE ONE HEADLINE AND THE OTHER ROWS
+================================================================================
+
+THE HEADLINE (pre-declared, the only test):
+  lr_embeddings/concat (v1) at coverage 0.30, primary set.
+  Statistic: accuracy on the answered respondents.
+  Reported with it, each with a 2,000-resample participant bootstrap CI
+  (seed 42; resample the 320, recompute the answered set's metrics):
+    - realized coverage (n answered / 320) and n answered per fold
+    - n HAPPY and n SAD among the answered
+    - majority rate among the answered (THIS is the baseline to beat,
+      not 0.544: if the confident group is mostly HAPPY, accuracy rises
+      for free)
+    - accuracy, balanced accuracy, macro-F1, recall SAD, recall HAPPY
+    - the full-set numbers (coverage 1.0) beside it
+  Permutation test, N = 1,000: in each draw and fold, shuffle the
+  outer-train labels (permutation_seed(42, draw, fold) as in
+  src/analysis/permutation.py), refit the outer model AND the inner OOF
+  (inner folds stratified on the TRUE labels, as v7), recompute t_k(0.30)
+  from the shuffled-label OOF, score the answered test respondents against
+  their TRUE labels. Null = pooled answered-set accuracy.
+  p = (1 + #{null >= observed}) / (1 + N). Balanced-accuracy p reported
+  beside it (same draws).
+
+Descriptive rows (bootstrap CIs, no tests):
+  D-a  lr_embeddings/concat at coverages 1.0, 0.5, 0.2, 0.1 (same method)
+  D-b  the CURVE for lr_embeddings/concat: accuracy, balanced accuracy and
+       answered-set majority rate at every curve point (figure)
+  D-c  "pooled" variant of the headline: rank all 320 test respondents by
+       confidence and keep the top 30% (label-free, but the cut-off uses
+       test outputs). A check that the method choice doesn't drive the
+       result.
+  D-d  the same pooled method on existing predictions, coverages as in
+       COVERAGES: cnn_hmm_fused/fused (v1, primary model) and
+       lr_v7/v7_all (v7). If results/stacking_v8/primary/predictions.csv
+       (stack_v8, all7+mb) or results/hmm_v9/primary/predictions.csv
+       (cnn_hmm_v9, combined) exist when v10 runs, they're added the same
+       way; otherwise the report prints "not available (not run)". No
+       retraining for any of these.
+
+
+================================================================================
+3. RULES (v7's R1-R7, R9, R10 unchanged, plus)
+================================================================================
+  R19 Coverages, the headline coverage (0.30), the confidence measure and
+      the 0.5 threshold are fixed by Deviation 12. No other coverage is
+      called a result after a number is seen.
+  R20 The answer/abstain decision uses model outputs only. Flipping every
+      test label must leave every answered set unchanged (tested).
+  R21 The headline cut-off t_k(c) comes from outer-train inner OOF
+      predictions only. Changing test P(SAD) values must leave t_k(c)
+      unchanged (tested).
+  R22 Every reported accuracy carries its coverage, n answered, the
+      answered-set majority rate and the full-set accuracy. The report
+      never prints an accuracy without them.
+  R23 The middle band is not used. Test sets equal v1-v7's (n = 320).
+  R24 v1-v9 outputs are never changed (hash_tree snapshot before, compare
+      after). v10 writes only to v10 paths.
+  R25 Nothing changes after a v10 number is seen. A bug fix is a logged
+      addendum, rerun once, both results reported.
+
+
+================================================================================
+4. DEVIATION 12 TEXT (append to EVALUATION_PROTOCOL.md section 9 and commit
+   alone BEFORE any v10 code reads real data)
+================================================================================
+
+12. 2026-12-08 -- Exploratory analysis added after all v1-v7 results were
+   seen and after v8 and v9 were built (pick when committing: "no v8 or v9
+   result exists." / "the v8 result exists; no v9 result exists." / "the
+   v8 and v9 results exist."): v10, selective classification on the v1
+   lr_embeddings/concat model. No new model is trained. Per outer fold
+   (folds.csv, primary set, n = 320), the v1 model is refit exactly as in
+   run_baselines (and must reproduce the saved v1 test predictions), and
+   inner 5-fold out-of-fold P(SAD) are computed for the outer-train
+   respondents (StratifiedKFold, shuffle, random_state 42 + fold, true
+   labels). Confidence is |P(SAD) - 0.5|. For a coverage c, the cut-off is
+   the (1 - c) quantile of the outer-train inner out-of-fold confidence;
+   test respondents at or above it are answered, the rest abstain;
+   answered respondents are SAD when P(SAD) >= 0.5. Coverages: 1.0, 0.5,
+   0.3, 0.2, 0.1. One pre-declared headline: accuracy on the answered
+   respondents at coverage 0.30, with realized coverage, the HAPPY/SAD
+   counts and majority rate of the answered respondents, balanced
+   accuracy, macro-F1, per-class recall, 2,000-resample participant
+   bootstrap CIs and a permutation test (N = 1,000; outer-train labels
+   shuffled with permutation_seed, outer model, inner out-of-fold
+   predictions and cut-off all refit on the shuffled labels, answered test
+   respondents scored against true labels). Descriptive: the other
+   coverages, a coverage curve (1.0 to 0.1 in steps of 0.1), a pooled
+   top-30% variant, and the same pooled method applied to the saved
+   predictions of cnn_hmm_fused/fused, lr_v7/v7_all and, if they exist,
+   stack_v8/all7+mb and cnn_hmm_v9/combined. Every accuracy is reported
+   with its coverage, the answered-set majority rate and the full-set
+   accuracy. v1 remains the primary model; v2-v9 outputs are not changed.
+   Reason: no version reached the 70% target on all respondents; v10
+   reports how accurate the study's best model is on the respondents it is
+   most confident about, which is a reportable quantity only if the
+   coverage is fixed in advance.
+
+
+================================================================================
+5. CODE TO BUILD (Claude Code in Cursor)
+================================================================================
+
+--- prompt ---
+EMHA v10: selective classification ("confident predictions only") on the
+v1 lr_embeddings/concat model (exploratory, Deviation 12). Repo root
+D:\EMHA_Thesis\EMHA-1. Create branch feat/confident-v10 from
+origin/feat/hmm-v9.
+Read first: CLAUDE.md, EVALUATION_PROTOCOL.md section 9 (all),
+DOCS/plans/v10_plan.txt (this plan), src/training/run_baselines.py
+(feature_sets, fit_lr, _prob_sad, PRED_COLUMNS, run), src/training/
+splits.py, src/training/evaluator.py, src/analysis/permutation.py
+(permutation_seed, p_value), src/analysis/run_v7.py (snapshot, compare,
+permutation chunks, report layout), scripts/hash_tree.py.
+Do not edit any of those files except config.py (new dataclass only) and
+the protocol (Deviation 12 only).
+
+STEP 0. I saved this plan as DOCS/plans/v10_plan.txt. Append its section 4
+text (Deviation 12, with the last sentence of the first line picked) to
+EVALUATION_PROTOCOL.md section 9. Commit the plan file and Deviation 12
+alone: "docs(protocol): Deviation 12, v10 selective classification
+(exploratory)". Push. Stop and show me the commit before any code reads
+real data.
+
+STEP 1. Config. Add V10Config to src/utils/config.py:
+  model ("lr_embeddings", "concat"); coverages (1.0, 0.5, 0.3, 0.2, 0.1);
+  headline_coverage 0.3; curve (1.0, 0.9, ..., 0.1 as a literal tuple);
+  inner_folds 5; inner_seed_base 42; threshold from config.aggregate;
+  reproduce_tol 1e-9; n_permutations 1000; perm_chunk 100;
+  n_bootstrap 2000; seed 42; pooled_rows (("cnn_hmm_fused","fused",
+  "results/hybrid/primary/predictions.csv"), ("lr_v7","v7_all",
+  "results/drawing_v7/primary/predictions.csv"), ("stack_v8","all7+mb",
+  "results/stacking_v8/primary/predictions.csv"), ("cnn_hmm_v9",
+  "combined", "results/hmm_v9/primary/predictions.csv")); output_subdir
+  "confident_v10"; report_name "EXPLORATORY_v10.txt". Add it to
+  RunnerConfig.fingerprint_exclude like the earlier version configs.
+
+STEP 2. src/analysis/selective_v10.py (new, pure functions, no I/O):
+  confidence(p) -> |p - 0.5|
+  cutoff(train_conf, c) -> np.quantile(train_conf, 1 - c) (0.0 when c == 1)
+  answered(test_conf, t) -> boolean mask (test_conf >= t)
+  answered_metrics(y_true, p, mask, threshold) -> dict: n_answered,
+    coverage, n_happy, n_sad, majority_rate, accuracy, balanced_accuracy,
+    macro_f1, recall_sad, recall_happy (zero_division 0; empty mask ->
+    NaNs, never an error)
+  pooled_mask(p_all, c) -> top-c share by confidence over all rows (ties
+    broken by participant_id order, documented)
+
+STEP 3. src/analysis/run_v10.py with --step snapshot | preflight | fit |
+  evaluate | permutation | report | compare, same layout as run_v7.
+  preflight: n = 320, 174/146, majority 0.544; folds/labels SHA-256 as in
+    the v3 plan (L2); refit lr_embeddings/concat per fold exactly as
+    run_baselines.run (same X, same train ids, pca=True, seed =
+    cfg.training.seed + fold) and compare test P(SAD) with
+    results/baselines/primary/predictions.csv: max abs diff <= 1e-9, else
+    STOP and print the diff. Print which pooled_rows files exist.
+  fit, per outer fold k: outer refit (from preflight's recipe) -> test
+    P(SAD); inner OOF on outer-train (StratifiedKFold(inner_folds,
+    shuffle=True, random_state=inner_seed_base + k) on TRUE labels;
+    fit_lr(pca=True, seed=cfg.training.seed + k) on 4/5, predict 1/5);
+    save per fold: test ids + P(SAD), train ids + OOF P(SAD), and the
+    cut-offs t_k(c) for every coverage and curve point to
+    results/confident_v10/primary/fold_<k>.npz. Write predictions.csv
+    (PRED_COLUMNS plus confidence and answered_<c> columns).
+  evaluate: answered_metrics pooled over folds for every coverage and
+    curve point; bootstrap CIs (participant resampling, seed 42, 2000);
+    the pooled top-30% variant (D-c); pooled rows D-d for each existing
+    file (filter analysis == "primary", in_middle_band == False; check
+    n = 320 and the same participant ids, else mark "skipped: ids differ").
+    Write metrics.csv, curve.csv, per_fold.csv, pooled_rows.csv.
+  permutation (headline only): N = 1000 in chunks of 100 saved as .npy,
+    resume on rerun. Draw d, fold k: y_perm = outer-train labels shuffled
+    with np.random.default_rng(permutation_seed(42, d, k)) as in run_v7;
+    outer fit_lr on y_perm with cv labels = TRUE labels (as v7); inner OOF
+    with the TRUE-label stratification but fit on y_perm; t_k(0.30) from
+    those OOF confidences; answered test respondents scored against TRUE
+    labels. Null = pooled answered accuracy (and balanced accuracy).
+    joblib over draws, threads pinned to 1. Print projected time after
+    the first chunk.
+  report: results/final/EXPLORATORY_v10.txt, first line exactly
+    "EXPLORATORY, POST HOC (Deviation 12). Not part of the primary claim;
+    the primary model remains CNN-HMM v1 (cnn_hmm_fused/fused)."
+    Then: data summary; preflight reproduction check; HEADLINE block
+    (coverage 0.30: realized coverage, n answered per fold, HAPPY/SAD
+    answered, answered majority rate, accuracy [CI], balanced accuracy
+    [CI], macro-F1 [CI], recalls, permutation p for accuracy and balanced
+    accuracy, and the coverage-1.0 numbers beside it); table of all
+    COVERAGES; curve table; D-c; D-d (or "not available (not run)").
+    Every accuracy line carries coverage, n answered and answered
+    majority (R22). Figure results/final/fig_v10_coverage.png: accuracy
+    and balanced accuracy vs coverage with CI bands, the answered-set
+    majority rate as a dashed line, the 0.70 target as a reference line,
+    headline point marked.
+  Writes only under results/confident_v10/primary/,
+  results/final/EXPLORATORY_v10.txt, results/final/fig_v10_coverage.png,
+  logs/v10_<step>_<UTC>.log (permutation draws under
+  results/confident_v10/primary/permutation/).
+
+STEP 4. tests/test_confident_v10.py (synthetic roots from
+  src/utils/synthetic.py):
+  - cutoff/answered: c = 1.0 answers everyone; on uniform confidences the
+    realized coverage is within 0.05 of c; empty answered set gives NaNs
+  - flipping every test label leaves every answered mask identical (R20)
+  - changing test P(SAD) leaves every t_k(c) identical (R21)
+  - the outer refit reproduces run_baselines' lr_embeddings/concat test
+    predictions on the synthetic root (max abs diff <= 1e-9)
+  - answered_metrics: majority_rate and recalls on a hand-made example
+  - on synthetic data with signal, accuracy at c = 0.3 > accuracy at
+    c = 1.0; on pure noise the permutation p is not small (> 0.05)
+  - permutation shuffles only outer-train labels; inner stratification
+    uses true labels; p formula
+  - pooled_rows: a file with different participant ids is skipped, not
+    merged
+  - running v10 on a synthetic root holding v1-v9 outputs leaves them
+    byte-identical (hash_tree)
+  pytest full suite, black, flake8 clean.
+
+STEP 5. notebooks/colab_confident_v10.ipynb: thin notebook, same layout
+  as colab_drawing_v7.ipynb. CPU only. One "finish" cell running
+  snapshot -> preflight -> fit -> evaluate -> permutation -> report ->
+  compare, stopping at the first error.
+
+Commit in small steps. Show me the diff summary before merging. Ask before
+anything destructive. Never claim a number you did not read from an output
+file.
+--- end ---
+
+
+================================================================================
+6. RUN (CPU is enough)
+================================================================================
+  Needs run_outputs/results/embeddings/resnet18_{drawing,word,cursive}.npz
+  and results/baselines/primary/predictions.csv (from v1). Optional for
+  D-d: hybrid, drawing_v7, stacking_v8, hmm_v9 predictions.
+
+    python -m src.analysis.run_v10 --step snapshot
+    python -m src.analysis.run_v10 --step preflight
+    python -m src.analysis.run_v10 --step fit
+    python -m src.analysis.run_v10 --step evaluate
+    python -m src.analysis.run_v10 --step permutation --n-jobs -1
+    python -m src.analysis.run_v10 --step report
+    python -m src.analysis.run_v10 --step compare
+
+  Rough runtime: fit and evaluate take minutes. Each permutation draw is
+  5 folds x 6 LR fits (1 outer + 5 inner), so 1,000 draws is roughly 3-6 h
+  on Colab CPU. Chunks resume after a disconnect.
+  If preflight's reproduction check fails, stop and paste the log in the
+  Project chat. Don't adjust the recipe to make it match.
+
+
+================================================================================
+7. HOW TO READ AND WRITE WHAT COMES OUT
+================================================================================
+  The sentence to use, whatever the numbers:
+    "When the model answered only the 30% of respondents it was most
+    confident about (n = __), accuracy was __% (95% CI __-__), against
+    __% for always guessing the majority class among those respondents
+    (permutation p = __). On all 320 respondents, accuracy was 57.8%."
+
+  Headline >= 0.65 and p < 0.05
+    The best model is clearly better than chance on the respondents it is
+    sure about. That's the closest the study gets to the 70% target, and
+    it's reported with its coverage. Say plainly it's 30% of respondents.
+
+  Headline about 0.58-0.65 and p < 0.05
+    The most likely outcome. Confidence carries real information, but the
+    gain is modest. Still a finding: the model knows when it's guessing.
+
+  Headline p >= 0.05
+    Abstaining didn't help beyond chance. Same conclusion as v1-v7.
+
+  Answered majority rate close to the accuracy
+    The model's confident answers are mostly one class, so the accuracy
+    isn't evidence of separation. Say so and lean on balanced accuracy.
+
+  Never quote a curve point other than 0.30 as "the accuracy". Never drop
+  the coverage from a sentence that has the accuracy in it. If the panel
+  asks "so is it 70%?", the answer is: "On all respondents, 57.8%. On the
+  30% the model is most confident about, __%. The target was set for all
+  respondents and wasn't met."
