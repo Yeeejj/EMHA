@@ -10,7 +10,8 @@ used; assert_no_leakage every fold):
   a) refit lr_embeddings/concat on outer-train exactly as
      run_baselines.run (same matrix, same train ids, fit_lr with pca=True,
      seed = TrainingConfig.seed + k); its test P(SAD) must equal the saved
-     v1 predictions within V10Config.reproduce_tol, else the run stops
+     v1 predictions within V10Config.reproduce_tol with every HAPPY/SAD
+     call identical, else the run stops
   b) inner out-of-fold P(SAD) of the outer-train respondents:
      StratifiedKFold(inner_folds, shuffle, inner_seed_base + k) on the
      TRUE labels, the same fit_lr on 4/5, predict 1/5
@@ -431,21 +432,32 @@ def v1_rows(ctx, cfg=config) -> pd.DataFrame:
 
 
 def reproduction(fold: int, test: list, p_test: np.ndarray, saved, cfg=config):
-    """Max |refit - saved v1| test P(SAD) of a fold; raises above the
-    tolerance (plan section 6: stop, never adjust the recipe)."""
+    """Max |refit - saved v1| test P(SAD) of a fold. Raises when it is above
+    V10Config.reproduce_tol or when any respondent's HAPPY/SAD call differs
+    from the saved v1 call (plan section 6: stop, never adjust the recipe).
+    The tolerance allows the floating-point noise of a different machine or
+    library version (Deviation 12 amendment), not a different model."""
     want = saved.loc[test, "prob_sad"].to_numpy(dtype=float)
-    diff = np.abs(np.asarray(p_test) - want)
+    p_test = np.asarray(p_test, dtype=float)
+    diff = np.abs(p_test - want)
     worst = float(diff.max()) if diff.size else 0.0
-    if worst > cfg.confident_v10.reproduce_tol:
+    thr = cfg.aggregate.threshold
+    flipped = [test[i] for i in np.flatnonzero((p_test >= thr) != (want >= thr))]
+    tol = cfg.confident_v10.reproduce_tol
+    if worst > tol or flipped:
         order = np.argsort(-diff)[:5]
         detail = ", ".join(
             f"{test[i]}: refit {p_test[i]:.12f} vs saved {want[i]:.12f}" for i in order
         )
+        why = (
+            f"{len(flipped)} HAPPY/SAD calls differ (e.g. {flipped[:5]})"
+            if flipped
+            else f"max abs diff {worst:.3e} > {tol:g}"
+        )
         raise RuntimeError(
             f"fold {fold}: refit does not reproduce v1 lr_embeddings/concat "
-            f"(max abs diff {worst:.3e} > {cfg.confident_v10.reproduce_tol:g}). "
-            f"Largest: {detail}. STOP: paste this log in the Project chat; do "
-            "not adjust the recipe."
+            f"({why}; max abs diff {worst:.3e}). Largest: {detail}. STOP: paste "
+            "this log in the Project chat; do not adjust the recipe."
         )
     return worst
 
@@ -1075,7 +1087,10 @@ def step_report(cfg=config) -> Path:
             f"  fold {int(r['fold'])}: n {int(r['n_test'])}, max abs diff "
             f"{r['max_abs_diff']:.2e}"
         )
-    lines.append(f"  tolerance {c.reproduce_tol:g}: all folds within it")
+    lines.append(
+        f"  tolerance {c.reproduce_tol:g} and identical HAPPY/SAD calls: all "
+        "folds pass"
+    )
     lines += [
         "",
         f"3. Pre-declared headline: {model} at coverage {c.headline_coverage:.2f}",

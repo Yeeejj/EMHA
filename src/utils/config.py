@@ -613,12 +613,13 @@ class HMMV9Config:
 
 @dataclass
 class V10Config:
-    """Confident predictions only (selective classification), v10,
-    EXPLORATORY and post hoc -- see src/analysis/selective_v10.py,
-    src/analysis/run_v10.py and EVALUATION_PROTOCOL.md section 9, Deviation
-    12. No new model: v1's `model` (lr_embeddings/concat) is refit exactly
-    as run_baselines does (test P(SAD) must match the saved v1 predictions
-    within reproduce_tol), inner_folds-fold out-of-fold P(SAD) of the
+    """Confident predictions only (selective classification), v10, EXPLORATORY and
+    post hoc -- see src/analysis/selective_v10.py, src/analysis/run_v10.py
+    and EVALUATION_PROTOCOL.md section 9, Deviation 12. No new model: v1's
+    `model` (lr_embeddings/concat) is refit exactly as run_baselines does
+    (test P(SAD) must match the saved v1 predictions within reproduce_tol,
+    every HAPPY/SAD call identical; 1e-5 since the Deviation 12 amendment of
+    2026-12-11, was 1e-9), inner_folds-fold out-of-fold P(SAD) of the
     outer-train respondents (StratifiedKFold, shuffle, random_state
     inner_seed_base + fold, true labels) give the cut-off: the (1 - c)
     quantile of their confidence |P(SAD) - 0.5|. A test respondent is
@@ -627,11 +628,10 @@ class V10Config:
     (not repeated here). coverages and headline_coverage are fixed by
     Deviation 12; curve is descriptive. pooled_rows are saved predictions
     (model, feature_set, path relative to output_root) given the pooled
-    top-c variant only, never retrained. expected_* are the real
-    primary-set counts preflight requires (skipped on synthetic roots).
-    n_bootstrap and seed must equal EvalConfig.n_bootstrap and
-    TrainingConfig.seed. Listed in RunnerConfig.fingerprint_exclude: v10
-    changes no v1 result.
+    top-c variant only, never retrained. expected_* are the real primary-set
+    counts preflight requires (skipped on synthetic roots). n_bootstrap and
+    seed must equal EvalConfig.n_bootstrap and TrainingConfig.seed. Listed
+    in RunnerConfig.fingerprint_exclude: v10 changes no v1 result.
     """
 
     analysis: str = "primary"
@@ -642,7 +642,7 @@ class V10Config:
     curve: Tuple[float, ...] = (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1)
     inner_folds: int = 5
     inner_seed_base: int = 42
-    reproduce_tol: float = 1e-9
+    reproduce_tol: float = 1e-5
     n_permutations: int = 1000
     perm_chunk: int = 100
     n_bootstrap: int = 2000

@@ -191,8 +191,15 @@ def test_reproduction_stops_when_the_saved_v1_rows_differ(run_root):
     _, test = v10.fold_sets(0, ctx)
     p = saved.loc[test, "prob_sad"].to_numpy()
     assert v10.reproduction(0, test, p, saved, config) == 0.0
-    with pytest.raises(RuntimeError, match="does not reproduce"):
-        v10.reproduction(0, test, p + 1e-6, saved, config)
+    assert v10.reproduction(0, test, p + 1e-6, saved, config) == pytest.approx(1e-6)
+    with pytest.raises(RuntimeError, match="max abs diff"):
+        v10.reproduction(0, test, p + 1e-4, saved, config)
+    i = int(np.argmin(np.abs(p - 0.5)))
+    nudged = p.copy()
+    nudged[i] = 0.5 - 1e-7 if p[i] >= 0.5 else 0.5
+    saved.loc[test[i], "prob_sad"] = 0.5 if p[i] >= 0.5 else 0.5 - 1e-7
+    with pytest.raises(RuntimeError, match="HAPPY/SAD calls differ"):
+        v10.reproduction(0, test, nudged, saved, config)
 
 
 def test_predictions_and_fold_files(run_root):
