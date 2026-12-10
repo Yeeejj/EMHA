@@ -669,3 +669,16 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    it is most confident about, which is a reportable quantity only if the
    coverage is fixed in advance. Real results seen: all v1-v9 results; no
    v10 result exists.
+   Amended 2026-12-11, after the snapshot and a failed preflight on real
+   data, before fit: no v10 output and no v10 number exists. Preflight
+   refit v1 lr_embeddings/concat with the unchanged recipe and stopped:
+   in fold 0 the test P(SAD) differed from the saved v1 predictions by at
+   most 1.1e-7 (e.g. respondent 139: 0.5343576 refit vs 0.5343577 saved),
+   above the first tolerance of 1e-9. The difference is floating-point
+   noise from newer library versions on Colab, not a different model. The
+   reproduction check now requires a max abs difference of at most 1e-5
+   per fold AND an identical HAPPY/SAD call (P(SAD) >= 0.5) for every
+   test respondent; the max difference per fold is still reported. Set by
+   V10Config.reproduce_tol = 1e-5. The recipe (features, folds, seeds,
+   model) is unchanged. Approved by the author before the rerun. No other
+   part of v10 changes.

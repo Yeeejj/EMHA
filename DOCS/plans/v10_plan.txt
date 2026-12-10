@@ -394,3 +394,8 @@ file.
     fit -> evaluate -> permutation -> report -> compare and stops at the
     first error; "resume" reruns permutation -> report -> compare after a
     disconnect.
+  - Amendment 2026-12-11 (Deviation 12 amended, approved by the author):
+    the first real preflight stopped on fold 0 with a max abs difference
+    of 1.1e-7 from the saved v1 predictions (newer Colab libraries; no v10
+    output existed). reproduce_tol is now 1e-5, and every respondent's
+    HAPPY/SAD call must also match v1 exactly. Everything else unchanged.
