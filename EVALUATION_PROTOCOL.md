@@ -602,3 +602,39 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    each change. v1 remains the primary model; v2-v7 outputs are not
    changed. v8 is the last model version. Real results seen: all v1-v7
    results; no v8 result exists.
+
+11. 2026-12-08 -- Exploratory analysis added after the v1-v7 results were
+   seen, although Deviation 10 named v8 the last model version: v9, a
+   two-level CNN-HMM that improves v1 (column sequences, Deviation 4) and
+   v2 (task order, Deviation 5) and combines them. The author added it to
+   return to the thesis method after v1 and v2 reached macro-F1 0.434 and
+   0.480. Within-task level (improved v1): left-to-right layer3 column
+   sequences of each word and cursive crop, extracted as in v1 but from
+   the frozen ImageNet ResNet18 (no fine-tuning). Across-task level
+   (improved v2): each respondent's 24 frozen ResNet18 embeddings in
+   ALL_CELLS order, as in v2. Both levels get the same three changes: (1)
+   residual frames: each cell's frames are z-scored with that cell's mean
+   and SD over the fold's outer-train respondents; (2) fixed settings: 4
+   states, 16 PCA components, diagonal covariance, left_right topology,
+   5 restarts, no grid selection; (3) readout: one GaussianHMM per level
+   (per family at the within-task level) is fit without labels on the
+   outer-train respondents' sequences, each sequence is described by mean
+   state occupancy, expected stay and move counts divided by its length
+   minus 1, and the posterior-weighted mean PCA frame per state (75
+   values; crop values averaged per respondent and family), and a
+   balanced logistic regression (run_baselines.fit_lr, C by inner 5-fold
+   CV on the outer-train respondents, no PCA) gives P(SAD) per part
+   (across, word, cursive). within = mean of word and cursive; combined =
+   mean of within and across; SAD when P(SAD) >= 0.5. Same folds.csv,
+   labels.csv, primary set (n = 320), seed 42; middle-band respondents
+   are not used. One pre-declared headline: cnn_hmm_v9/combined,
+   macro-F1, with accuracy, balanced accuracy, ROC-AUC, 2,000-resample
+   bootstrap CIs, the majority baseline, a permutation test (N = 1,000,
+   outer-train labels shuffled with permutation_seed; the frozen CNN,
+   residual stats and HMMs are label-free and identical under any
+   shuffle, so each draw refits the three logistic regressions) and
+   paired differences vs cnn_hmm_fused/fused, cnn_hmm_v2/task_order and
+   lr_embeddings/concat. Descriptive rows: within, across, and
+   combined_raw (no residual step). v1 remains the primary model; v2-v8
+   outputs are not changed. v9 is the last model version. Real results
+   seen: all v1-v7 results; no v8 or v9 result exists.
