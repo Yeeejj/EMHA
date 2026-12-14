@@ -682,3 +682,41 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    V10Config.reproduce_tol = 1e-5. The recipe (features, folds, seeds,
    model) is unchanged. Approved by the author before the rerun. No other
    part of v10 changes.
+
+13. 2026-12-14 -- Exploratory analysis added after all v1-v10 results were
+   seen: v11, extreme groups with the two-level CNN-HMM. Pre-registered:
+   every choice below was fixed by the author before any v11 code or
+   number existed (plan: DOCS/plans/v11_plan.txt). Extreme set E: all
+   labeled respondents ranked by total_score; low = at or below the 0.20
+   quantile (numpy "lower"), high = at or above the 0.80 quantile
+   ("higher"), ties included (v5 strict_groups rule); every low
+   respondent must be SAD, every high respondent HAPPY, and no respondent
+   of E may be in the middle band. Fold f (folds.csv unchanged): train =
+   every labeled respondent with outer_fold != f (middle band and
+   non-extreme respondents included); test = respondents of E with
+   outer_fold == f; assert_no_leakage every fold. Headline model
+   cnn_hmm_v11/combined: the v9 recipe unchanged (HMMV9Config; frozen
+   ImageNet ResNet18 layer3 columns and frozen task embeddings, residual
+   frames with training statistics, label-free shared HMM readout, fit_lr
+   without PCA per part; within = mean of word and cursive, combined =
+   mean of within and across; SAD when P(SAD) >= 0.5), residual variant
+   only. Descriptive rows: cnn_hmm_v11/within, cnn_hmm_v11/across and
+   lr_v11/emb_concat (the v1 lr_embeddings/concat recipe on the same
+   training and test respondents). One pre-declared headline:
+   cnn_hmm_v11/combined on E, macro-F1, with accuracy, balanced
+   accuracy, ROC-AUC, 2,000-resample bootstrap CIs (seed 42), the
+   majority rate of E, every fold, the confusion matrix, a permutation
+   test (N = 1,000; training labels shuffled with permutation_seed, the
+   three logistic regressions refit on the cached label-free features,
+   inner folds stratified on the true labels, test labels true) and a
+   paired macro-F1 difference vs lr_v11/emb_concat (descriptive). No
+   other tail size, model or threshold is run. v1 remains the primary
+   model; v2-v10 outputs are not changed. This is the second
+   extreme-groups analysis: v5 H2 (lowest and highest 25%, n = 212)
+   reached accuracy 0.547 [0.481, 0.613], p = 0.070, and v11 is
+   reported beside it. Reason: the author asked whether the study's
+   thesis method separates clearly happy from clearly sad respondents
+   better than the whole primary set; accuracy on E describes those
+   respondents only, not the sample, and the 0.70 target (Deviation 1)
+   was set for the primary set. Real results seen: all v1-v10 results;
+   no v11 result exists.
