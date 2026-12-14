@@ -1,0 +1,129 @@
+EMHA -- VERSION 11 PLAN
+EXTREME GROUPS (20% PER TAIL) WITH THE TWO-LEVEL CNN-HMM (EXPLORATORY, Deviation 13)
+================================================================================
+Repo    : Yeeejj/EMHA
+Date    : 2026-12-14
+Branch  : claude/extreme-v11 (from feat/confident-v10, so Deviations 10-12
+          are already in the protocol)
+Status  : PRE-REGISTERED 2026-12-14. Every choice below was fixed by the
+          author before any v11 code existed and before any v11 number.
+
+================================================================================
+0. STRAIGHT TALK FIRST
+================================================================================
+
+v11 asks one question: how well does the v9 two-level CNN-HMM separate
+clearly SAD from clearly HAPPY respondents, defined by their questionnaire
+score alone?
+
+It is the eleventh look at the same 400 respondents and the SECOND
+extreme-groups analysis. v5 H2 already tested the lowest and highest 25%
+of total_score (n = 212, majority 0.491): ridge_v5/all_v5@strict accuracy
+0.547 [0.481, 0.613], p = 0.070; the best descriptive row,
+lr_v5/style@strict, reached 0.594. The v5 extremity curve showed no clear
+rise of accuracy with distance from the cutoff. v11 must be reported next
+to v5 H2, never alone.
+
+Reaching 70% is unlikely. On the primary set v9 scored 0.547 (AUC 0.567),
+below lr_embeddings/concat (0.578). With about 160 test respondents the
+95% CI of accuracy is roughly +/- 8 points. A result near 0.58-0.62 is the
+realistic range. Whatever comes out is reported as it is.
+
+================================================================================
+1. DESIGN (fixed; author's choices of 2026-12-14)
+================================================================================
+
+1.1 Extreme set E (label-free selection by score; no model output used)
+  - Ranked over ALL labeled respondents (labels.csv, n = 400 on the real
+    data), by total_score.
+  - tail_fraction = 0.20. low = total_score <= the 0.20 quantile
+    (numpy method "lower"); high = total_score >= the 0.80 quantile
+    (method "higher"). Ties at a boundary are all included (same rule as
+    v5 strict_groups), so n can exceed 2 x 80.
+  - Checks (preflight stops otherwise): every low respondent is SAD, every
+    high respondent HAPPY (the tails do not cross the cutoff); no
+    respondent of E is in the middle band (so E is a subset of the
+    primary set).
+
+1.2 Folds and training respondents
+  - folds.csv unchanged (outer_fold of every labeled respondent).
+  - Fold f: train = every labeled respondent with outer_fold != f,
+    middle band and non-extreme respondents included (about 320);
+    test = respondents of E with outer_fold == f.
+  - assert_no_leakage every fold. A respondent is never split.
+
+1.3 Headline model: cnn_hmm_v11/combined
+  - The v9 recipe unchanged (HMMV9Config: frozen ImageNet ResNet18 layer3
+    columns for word and cursive crops, the 24 frozen task embeddings for
+    the across level; per-cell residual frames with outer-train statistics;
+    4 states, 16 PCA components, diag, left_right, 5 restarts; label-free
+    shared HMM readout; run_baselines.fit_lr without PCA, C by inner 5-fold
+    CV on the training respondents, inner folds stratified on the true
+    labels). Only the residual ("res") variant.
+  - within = mean(word, cursive); combined = mean(within, across); SAD when
+    P(SAD) >= 0.5.
+  - Everything before the logistic regressions is label-free, fit on the
+    fold's training respondents only.
+
+1.4 Rows
+  - cnn_hmm_v11/combined   HEADLINE (the only test)
+  - cnn_hmm_v11/within     descriptive
+  - cnn_hmm_v11/across     descriptive
+  - lr_v11/emb_concat      descriptive comparison: the v1
+                           lr_embeddings/concat recipe (participant-mean
+                           frozen ResNet18 embeddings of the three
+                           families side by side, fit_lr with PCA) on the
+                           same training and test respondents.
+
+1.5 Statistics
+  - Headline statistic: macro-F1; accuracy, balanced accuracy and ROC-AUC
+    beside it, 2,000-resample participant bootstrap CIs (seed 42), the
+    majority rate of E and the evaluator's training-majority baseline,
+    every fold, the confusion matrix.
+  - Permutation test, headline only: N = 1,000; per draw and fold the
+    training respondents' labels are shuffled with
+    permutation_seed(42, draw, fold), the three logistic regressions are
+    refit on the cached label-free features (inner folds stratified on the
+    true labels), test labels true. p for macro-F1 and accuracy.
+  - Paired macro-F1 difference: headline - lr_v11/emb_concat (bootstrap
+    CI), descriptive.
+  - Nothing is selected, tuned or calibrated on test respondents.
+
+1.6 What is NOT done
+  - No other tail size, model or threshold is run or reported.
+  - The 0.70 target is quoted in the report only as the brief's target
+    (Deviation 1), never as a decision rule for anything.
+  - v1-v10 outputs are only read (hash_tree snapshot before, compare
+    after). v11 writes only to results/extreme_v11/, its report and figure
+    under results/final/, its logs and its snapshot file.
+
+================================================================================
+2. INPUTS (all existing; v11 computes no new image features)
+================================================================================
+  - DATASET metadata: labels.csv, participants.csv, folds.csv
+  - results/embeddings/resnet18_<family>.npz (v1)
+  - results/embeddings_v9/columns_word.npz, columns_cursive.npz (v9 cache;
+    every crop in processed_manifest.csv, middle band included)
+
+================================================================================
+3. FILES
+================================================================================
+  EVALUATION_PROTOCOL.md       Deviation 13 (this design)
+  src/utils/config.py          V11Config (Config.extreme_v11), listed in
+                               RunnerConfig.fingerprint_exclude
+  src/analysis/run_v11.py      steps snapshot | preflight | fit | evaluate |
+                               permutation | report | compare
+  tests/test_extreme_v11.py    synthetic: selection, leakage, permutation,
+                               end-to-end
+  notebooks/colab_extreme_v11.ipynb   bootstrap only (CPU)
+
+================================================================================
+4. HOW TO READ IT (written before any v11 number)
+================================================================================
+  - Compare accuracy with the majority rate of E (about 0.50), not with
+    0.544.
+  - Quote v5 H2 beside it. If v11 is within v5's CI, the CNN-HMM separates
+    extreme groups no better than v5's models did.
+  - A p below 0.05 shows a signal on extreme respondents; it does not show
+    70% on everyone. Accuracy on E describes clearly happy and clearly sad
+    respondents only.
