@@ -667,6 +667,60 @@ class V10Config:
 
 
 @dataclass
+class V11Config:
+    """Extreme groups with the two-level CNN-HMM, v11, EXPLORATORY and post
+    hoc, pre-registered -- see src/analysis/run_v11.py and
+    EVALUATION_PROTOCOL.md section 9, Deviation 13. Never part of the
+    primary claim; v1 stays the primary model.
+
+    E: all labeled respondents with total_score at or below the
+    tail_fraction quantile (numpy "lower") or at or above the
+    1 - tail_fraction quantile ("higher"), ties included; low must be all
+    SAD, high all HAPPY, and E must not touch the middle band. Fold f:
+    train = every labeled respondent with outer_fold != f; test = E in fold
+    f. The CNN-HMM is the v9 recipe unchanged (HMMV9Config, residual
+    variant; v9's column caches are only read). rows are (model,
+    feature_set); headline is the only test. lr_model is the v1
+    lr_embeddings/concat recipe (embedding_prefix, feature set
+    lr_feature_set, fit_lr with PCA). paired_reference gets a descriptive
+    paired macro-F1 difference. earlier_extreme is quoted in the report
+    (v5 H2, from EXPLORATORY_v5.txt). expected_* are the real primary-set
+    counts preflight requires (skipped on synthetic roots). n_bootstrap and
+    seed must equal EvalConfig.n_bootstrap and TrainingConfig.seed. Listed
+    in RunnerConfig.fingerprint_exclude: v11 changes no v1 result.
+    """
+
+    analysis: str = "primary"
+    tail_fraction: float = 0.20
+    model: str = "cnn_hmm_v11"
+    headline: str = "combined"
+    rows: Tuple[str, ...] = ("combined", "within", "across")
+    lr_model: str = "lr_v11"
+    lr_feature_set: str = "emb_concat"
+    embedding_prefix: str = "resnet18"
+    n_permutations: int = 1000
+    permutation_chunk: int = 100
+    n_bootstrap: int = 2000
+    seed: int = 42
+    target_accuracy: float = 0.70
+    earlier_extreme: str = (
+        "v5 H2 (lowest and highest 25% of total_score, n = 212, majority "
+        "0.491): ridge_v5/all_v5@strict accuracy 0.547 [0.481, 0.613], "
+        "macro-F1 0.547, permutation p = 0.070"
+    )
+    expected_n_primary: int = 320
+    expected_n_happy: int = 174
+    expected_n_sad: int = 146
+    expected_majority: float = 0.544
+    output_subdir: str = "extreme_v11"
+    report_name: str = "EXPLORATORY_v11.txt"
+    figure_rows: str = "fig_v11_rows.png"
+    snapshot_name: str = "v11_checksums_before.txt"
+    snapshot_tops: Tuple[str, ...] = ("results", "models")
+    log_subdir: str = "logs"
+
+
+@dataclass
 class TrainingConfig:
     """Training configuration. Checkpoints are written under Config.paths.models_dir."""
 
@@ -1109,6 +1163,7 @@ class RunnerConfig:
         "drawing_v7",
         "hmm_v9",
         "confident_v10",
+        "extreme_v11",
     )
 
 
@@ -1229,6 +1284,7 @@ class Config:
     drawing_v7: V7Config = field(default_factory=V7Config)
     hmm_v9: HMMV9Config = field(default_factory=HMMV9Config)
     confident_v10: V10Config = field(default_factory=V10Config)
+    extreme_v11: V11Config = field(default_factory=V11Config)
     training: TrainingConfig = field(default_factory=TrainingConfig)
     cv: CVConfig = field(default_factory=CVConfig)
     aggregate: AggregateConfig = field(default_factory=AggregateConfig)
