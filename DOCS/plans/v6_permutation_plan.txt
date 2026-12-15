@@ -1,0 +1,50 @@
+EMHA v6 PERMUTATION TEST -- PRE-REGISTRATION (written 2026-12-15, before any
+null draw exists)
+
+WHAT IS TESTED
+  The v6 headline exactly as reported in
+  results/strength_v6/EXPLORATORY_v6_cnn_hmm.txt (run 2026-12-07,
+  commit 0052f65): cnn_hmm_fused/fused on the strength60 set (165
+  respondents with label_pct >= 0.60; 105 HAPPY, 60 SAD).
+
+  Observed values already seen (the reason this test is post hoc):
+    accuracy 0.624 [0.545, 0.697], majority baseline 0.636
+    macro-F1 0.384 [0.353, 0.411], ROC-AUC 0.528 [0.437, 0.616]
+    recall SAD 0.000 (0 of 60), recall HAPPY 0.981
+
+NULL AND PROCEDURE (the protocol's CNN-path test, section 4, unchanged)
+  Draw k, outer fold f: the outer-train participants' labels are shuffled
+  among themselves with permutation.permutation_seed(42, k, f). The word
+  and cursive CNNs are retrained in full (run_cnn._fit_fold: same epochs,
+  early stopping on the shuffled inner-val labels, same seeds) and the
+  CNN-HMM is refit on them (run_hybrid._fold: grid selection and Platt
+  calibration on the shuffled inner-val labels). Test participants keep
+  their TRUE labels. Fusion is run_hybrid._predictions (word + cursive,
+  config.hybrid.families), as in the observed run. The drawing family is
+  not retrained: it never enters cnn_hmm_fused/fused.
+
+  N = PermutationConfig.n_cnn = 20 draws (the frozen CNN-path budget);
+  smallest attainable p = 1/21 = 0.048.
+
+STATISTIC
+  Pooled macro-F1 over all 165 out-of-fold participants (headline
+  statistic, as for every CNN-path test). p = (1 + #{null >= observed}) /
+  (1 + N). Accuracy is reported descriptively with the same formula, next
+  to the majority baseline 0.636.
+
+WHAT IS NOT DONE
+  No model, fold, seed, subset, threshold or headline change. No other v6
+  row is tested. The result is reported whatever it is, labelled
+  EXPLORATORY, and does not change the primary claim (v1).
+
+OUTPUTS (new files only)
+  results/strength_v6/permutation/seed_42/perm_<k>.csv   one draw each
+  results/strength_v6/permutation_cnn_hmm_fused_strength60.{json,png}
+  results/strength_v6/permutation_cnn_hmm_fused_strength60_null.npy
+  Nothing outside results/strength_v6/ is written (hash_tree compare).
+
+COST
+  The observed v6 run (3 families) took about 2 h 07 min on a Colab T4,
+  so one draw (2 families) is about 1.4 h and 20 draws about 28 GPU
+  hours. Draws are cached one by one and can be split across sessions
+  (--draws A-B); a dropped session resumes.

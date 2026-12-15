@@ -138,3 +138,149 @@ def test_v6_report_has_headline_and_baseline(v6_root):
 def test_v6_leaves_v1_outputs_alone(v6_root):
     for kind in ("cnn", "hybrid"):
         assert not (v6_root / "results" / kind / "primary").exists()
+
+
+# --- Deviation 14: permutation test of the v6 headline ---------------------
+
+N_TEST_DRAWS = 2
+
+
+def _usable_seed() -> int:
+    """First seed whose shuffles keep both classes in every inner-val set.
+
+    The synthetic strength60 set is tiny, so a shuffle can leave an inner
+    validation set with one class, which Platt calibration rejects. On the
+    real set (~20 inner-val participants, ~36% SAD) that is ~1e-4 per
+    fold. Checked from labels only; nothing is trained here.
+    """
+    from src.training.splits import inner_split
+
+    ctx = v6.perm_mod._context(STRENGTH, config)
+    col = config.labeling.label_column
+    for seed in range(1000):
+        ok = True
+        for perm in range(N_TEST_DRAWS):
+            for fold, (train, _) in enumerate(ctx.splits):
+                _, val = inner_split(
+                    train,
+                    ctx.labels,
+                    config.cv.inner_val_fraction,
+                    config.training.seed + fold,
+                )
+                shuffled = v6.run_cnn.shuffled_labels(
+                    ctx.labels,
+                    train,
+                    v6.perm_mod.permutation_seed(seed, perm, fold),
+                ).set_index("participant_id")[col]
+                ok &= shuffled.loc[val].nunique() == 2
+        if ok:
+            return seed
+    raise RuntimeError("no usable permutation seed for the synthetic fixture")
+
+
+@pytest.fixture(scope="module")
+def perm_seed(v6_root):
+    return _usable_seed()
+
+
+@pytest.fixture(scope="module")
+def v6_perm(v6_root, perm_seed):
+    """Draw 0 cached alone first (--draws), then the full test."""
+    assert (
+        v6.permutation_test(n=N_TEST_DRAWS, seed=perm_seed, device="cpu", draws="0-0")
+        is None
+    )
+    out = v6.perm_dir(perm_seed)
+    first = sorted(p.name for p in out.glob("perm_*.csv"))
+    result = v6.permutation_test(n=N_TEST_DRAWS, seed=perm_seed, device="cpu")
+    return first, result
+
+
+def test_draws_range_caches_only_that_range(v6_perm):
+    first, _ = v6_perm
+    assert first == ["perm_0000.csv"]
+
+
+def test_permutation_outputs_and_p_value(v6_root, v6_perm):
+    _, result = v6_perm
+    out = v6_root / "results" / "strength_v6"
+    stem = "permutation_cnn_hmm_fused_strength60"
+    for suffix in (".json", ".png", "_null.npy"):
+        assert (out / f"{stem}{suffix}").is_file()
+    allowed = {k / (N_TEST_DRAWS + 1) for k in range(1, N_TEST_DRAWS + 2)}
+    assert min(abs(result["p_macro_f1"] - a) for a in allowed) < 1e-12
+    assert min(abs(result["p_accuracy"] - a) for a in allowed) < 1e-12
+    assert result["n"] == N_TEST_DRAWS and result["deviation"].startswith(
+        "Deviation 14"
+    )
+    table = pd.read_csv(out / "metrics.csv")
+    head = table[
+        (table["model"] == "cnn_hmm_fused") & (table["feature_set"] == "fused")
+    ]
+    assert result["observed_macro_f1"] == pytest.approx(head.iloc[0]["macro_f1"])
+    assert result["majority_baseline"] == pytest.approx(
+        head.iloc[0]["majority_baseline"]
+    )
+    assert "EXPLORATORY" in result["summary"]
+
+
+def test_draws_score_true_labels_on_the_observed_participants(
+    v6_root, v6_perm, perm_seed
+):
+    labels = pd.read_csv(
+        v6_root / "metadata" / "labels.csv", dtype={"participant_id": str}
+    ).set_index("participant_id")[config.labeling.label_column]
+    observed = pd.read_csv(
+        v6_root / "results" / "hybrid" / STRENGTH / "predictions.csv",
+        dtype={"participant_id": str},
+    )
+    folds = load_folds(config).set_index("participant_id")
+    for path in sorted(v6.perm_dir(perm_seed).glob("perm_*.csv")):
+        draw = pd.read_csv(path, dtype={"participant_id": str})
+        fused = draw[
+            (draw["model"] == "cnn_hmm_fused") & (draw["feature_set"] == "fused")
+        ]
+        assert set(fused["participant_id"]) == set(observed["participant_id"])
+        assert (fused["label"].to_numpy() == labels.loc[fused["participant_id"]]).all()
+        assert (
+            fused["fold"].to_numpy() == folds.loc[fused["participant_id"], "outer_fold"]
+        ).all()
+        # the drawing family is not retrained: it never enters the headline
+        assert set(draw["feature_set"]) == {"word", "cursive", "fused"}
+
+
+def test_shuffle_permutes_only_outer_train_labels(v6_root):
+    ctx = v6.perm_mod._context(STRENGTH, config)
+    col = config.labeling.label_column
+    for fold, (train, test) in enumerate(ctx.splits):
+        seed = v6.perm_mod.permutation_seed(config.training.seed, 0, fold)
+        shuffled = v6.run_cnn.shuffled_labels(ctx.labels, train, seed)
+        before = ctx.labels.set_index("participant_id")[col]
+        after = shuffled.set_index("participant_id")[col]
+        assert (before.loc[test] == after.loc[test]).all()
+        assert sorted(before.loc[train]) == sorted(after.loc[train])
+
+
+def test_permutation_resume_refuses_changed_settings(v6_perm, perm_seed, monkeypatch):
+    monkeypatch.setattr(config.hmm, "n_iter", config.hmm.n_iter + 1)
+    with pytest.raises(RuntimeError, match="different settings"):
+        v6.permutation_test(n=N_TEST_DRAWS, seed=perm_seed, device="cpu")
+
+
+def test_permutation_leaves_other_outputs_alone(v6_root, v6_perm):
+    for kind in ("cnn", "hybrid"):
+        assert not (v6_root / "results" / kind / "primary").exists()
+    assert not list((v6_root / "models").glob("tmp*"))
+    assert not (v6_root / "results" / "final").exists()
+
+
+def test_draws_flag_needs_the_permutation_step(monkeypatch):
+    monkeypatch.setattr(
+        "sys.argv", ["run_strength_v6", "--step", "report", "--draws", "0-1"]
+    )
+    with pytest.raises(SystemExit):
+        v6.main()
+
+
+def test_permutation_is_not_part_of_all():
+    assert v6.PERMUTATION not in v6.STEPS
