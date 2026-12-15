@@ -427,3 +427,22 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    near chance with overlapping CIs, so the selection must be honest about
    its own noise. Real results seen: all v1, v2 and v3 results; no v4
    result exists.
+
+14. 2026-12-15 -- Exploratory test added after the v6 result was seen
+   (numbered after Deviation 13 on the later v7-v11 branches; v6 itself,
+   run 2026-12-07 on feat/strength-v6, has no numbered entry, and this
+   entry records it: the unchanged v1 CNN and CNN-HMM on the 165
+   respondents with label_pct >= 0.60, headline cnn_hmm_fused/fused,
+   accuracy 0.624 vs majority 0.636, macro-F1 0.384, 0 of 60 SAD
+   identified). Added: the section 4 CNN-path permutation test of that
+   headline on the strength60 set, which section 4 runs on the primary set
+   only. Procedure unchanged: N = n_cnn = 20 full retrains of the word and
+   cursive CNNs and the CNN-HMM on outer-train labels shuffled with
+   permutation_seed(42, k, f), test participants scored on true labels,
+   pooled macro-F1, p = (1 + #{null >= observed}) / (1 + N). The drawing
+   family is not retrained because it never enters the fused headline.
+   Nothing else changes; v6's outputs are not changed (hash_tree compare).
+   Pre-registration: DOCS/plans/v6_permutation_plan.txt. Reason: the
+   author asked for the missing p-value of the v6 row in the results
+   table. Real results seen: all v1-v11 results, including v6's observed
+   value; no v6 null draw exists.
