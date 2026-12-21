@@ -721,6 +721,69 @@ class V11Config:
 
 
 @dataclass
+class V12Config:
+    """Label-free handwriting adaptation of the v1 backbone, v12,
+    EXPLORATORY and post hoc, pre-registered -- see src/features/adapt_v12.py,
+    src/analysis/run_v12.py and EVALUATION_PROTOCOL.md section 9, Deviation
+    15. Never part of the primary claim; v1 stays the primary model.
+
+    Per outer fold f: a copy of the ImageNet ResNet18 (weights; None =
+    random init, tests only) is adapted with SimCLR (NT-Xent at
+    temperature, projection head proj_hidden -> proj_dim, discarded) on the
+    processed crops of every labeled respondent with outer_fold != f
+    (middle band included; no label read). Views: translation up to
+    translate_frac of each side, the AugmentConfig brightness/contrast and
+    blur; nothing else. trainable_layers train with AdamW (lr_backbone,
+    lr_head, weight_decay), cosine schedule over epochs, batch_size; every
+    other layer is frozen with fixed BatchNorm statistics. Single-family
+    batches, every crop once per epoch, batch order shuffled with seed.
+    The fold's network embeds every crop (512-d); then the v1
+    lr_embeddings/concat recipe unchanged gives rows (model, feature set);
+    headline is the only test. paired_reference is v1 (saved predictions,
+    read only). expected_* are the real primary-set counts preflight
+    requires (skipped on synthetic roots). n_bootstrap and seed must equal
+    EvalConfig.n_bootstrap and TrainingConfig.seed. Listed in
+    RunnerConfig.fingerprint_exclude: v12 changes no v1 result.
+    """
+
+    analysis: str = "primary"
+    weights: Optional[str] = "IMAGENET1K_V1"
+    temperature: float = 0.2
+    proj_hidden: int = 512
+    proj_dim: int = 128
+    translate_frac: float = 0.125
+    trainable_layers: Tuple[str, ...] = ("layer3", "layer4")
+    lr_backbone: float = 1e-4
+    lr_head: float = 1e-3
+    weight_decay: float = 1e-4
+    epochs: int = 30
+    batch_size: int = 64
+    embed_batch_size: int = 32
+    device: str = "auto"
+    num_workers: int = 0
+    model: str = "lr_v12"
+    headline: str = "concat"
+    rows: Tuple[str, ...] = ("concat", "drawing", "word", "cursive")
+    paired_reference: Tuple[str, str] = ("lr_embeddings", "concat")
+    n_permutations: int = 1000
+    permutation_chunk: int = 100
+    n_bootstrap: int = 2000
+    seed: int = 42
+    target_accuracy: float = 0.70
+    expected_n_primary: int = 320
+    expected_n_happy: int = 174
+    expected_n_sad: int = 146
+    expected_majority: float = 0.544
+    output_subdir: str = "adapt_v12"
+    model_subdir: str = "adapt_v12"
+    report_name: str = "EXPLORATORY_v12.txt"
+    figure_rows: str = "fig_v12_rows.png"
+    snapshot_name: str = "v12_checksums_before.txt"
+    snapshot_tops: Tuple[str, ...] = ("results", "models")
+    log_subdir: str = "logs"
+
+
+@dataclass
 class TrainingConfig:
     """Training configuration. Checkpoints are written under Config.paths.models_dir."""
 
@@ -1164,6 +1227,7 @@ class RunnerConfig:
         "hmm_v9",
         "confident_v10",
         "extreme_v11",
+        "adapt_v12",
     )
 
 
@@ -1285,6 +1349,7 @@ class Config:
     hmm_v9: HMMV9Config = field(default_factory=HMMV9Config)
     confident_v10: V10Config = field(default_factory=V10Config)
     extreme_v11: V11Config = field(default_factory=V11Config)
+    adapt_v12: V12Config = field(default_factory=V12Config)
     training: TrainingConfig = field(default_factory=TrainingConfig)
     cv: CVConfig = field(default_factory=CVConfig)
     aggregate: AggregateConfig = field(default_factory=AggregateConfig)
