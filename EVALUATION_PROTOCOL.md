@@ -720,3 +720,44 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    respondents only, not the sample, and the 0.70 target (Deviation 1)
    was set for the primary set. Real results seen: all v1-v10 results;
    no v11 result exists.
+
+15. 2026-12-21 -- Exploratory analysis added after all v1-v10 results were
+   seen: v12, label-free handwriting adaptation of the v1 backbone.
+   (Deviation 14, the v6 permutation test, is on its own branch.)
+   Pre-registered: every choice below was fixed by the author before any
+   v12 code or number existed (plan: DOCS/plans/v12_plan.txt). Per outer
+   fold f (folds.csv, labels.csv and the primary set, n = 320, unchanged):
+   a copy of the ImageNet ResNet18 (IMAGENET1K_V1, the
+   src/features/embeddings.py input path) is adapted with SimCLR (NT-Xent,
+   temperature 0.2, MLP head 512-512-128 discarded afterwards) on the
+   processed crops of every labeled respondent with outer_fold != f,
+   middle band included; no label is read and no crop of a fold-f
+   respondent is used. Views: translation up to 1/8 of each side (paper
+   fill), brightness and contrast, light Gaussian blur; nothing else.
+   layer3, layer4 and the head train (AdamW, lr 1e-4 backbone, 1e-3 head,
+   weight decay 1e-4, cosine schedule, 30 epochs, batch 64); conv1, bn1,
+   layer1 and layer2 are frozen with fixed BatchNorm statistics.
+   Single-family batches (the canvases differ), every crop once per
+   epoch, batch order shuffled with seed 42. No early stopping and no
+   epoch selection. Each fold's network embeds its training and test
+   respondents' crops (512-d, eval mode); then the v1
+   lr_embeddings/concat recipe unchanged (participant mean per family,
+   three families side by side, run_baselines.fit_lr with PCA, C by
+   inner 5-fold CV on the outer-train primary respondents, seed 42 +
+   fold, SAD when P(SAD) >= 0.5). One pre-declared headline:
+   lr_v12/concat on the primary set, macro-F1, with accuracy, balanced
+   accuracy, ROC-AUC, 2,000-resample bootstrap CIs, the majority
+   baseline, every fold, the confusion matrix, a permutation test (N =
+   1,000; the adapted networks are label-free and identical under any
+   shuffle, so each draw refits fit_lr on the cached v12 embeddings with
+   outer-train labels shuffled by permutation_seed, inner folds
+   stratified on the true labels, test labels true) and a paired
+   macro-F1 difference vs lr_embeddings/concat (v1). Descriptive rows:
+   lr_v12/drawing, lr_v12/word, lr_v12/cursive. No other epoch count,
+   method, layer choice, temperature or threshold is run. v1 remains the
+   primary model; v2-v11 outputs are not changed. Reason: the author
+   asked for a version with higher accuracy; the only above-chance result
+   is v1's frozen ImageNet features, every label-supervised CNN
+   overfitted, and adapting the features to handwriting without labels
+   had not been tried. Real results seen: all v1-v10 results; v11:
+   [TO CONFIRM BY THE AUTHOR before the snapshot]; no v12 result exists.

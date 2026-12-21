@@ -1,0 +1,164 @@
+EMHA -- VERSION 12 PLAN
+LABEL-FREE HANDWRITING ADAPTATION OF THE v1 BACKBONE (EXPLORATORY, Deviation 15)
+================================================================================
+Repo    : Yeeejj/EMHA
+Date    : 2026-12-21
+Branch  : claude/project-thread-2mfwlx (from claude/extreme-v11, so
+          Deviations 10-13 are already in the protocol; Deviation 14 is
+          the v6 permutation test on claude/strength-v6-perm)
+Status  : PRE-REGISTERED 2026-12-21. The author approved section 1 as
+          written (project thread, 2026-12-21 15:42 UTC) before any v12
+          code existed and before any v12 number. Section 1.2's batching
+          note was added at build time; it states how "family-balanced
+          batches" is carried out and changes no choice.
+
+================================================================================
+0. STRAIGHT TALK FIRST
+================================================================================
+
+The author asked for a version with higher accuracy. Where things stand
+(primary set n = 320, 174 HAPPY / 146 SAD, majority 0.544):
+
+  model                          macro-F1 [95% CI]     acc     perm. p
+  lr_embeddings/concat (v1)      0.576 [0.520, 0.630]  0.578   0.008  <- best
+  cnn_hmm_fused/fused (v1, PRIM) 0.434 [0.384, 0.486]  0.534   0.714
+  cnn_hmm_v2/task_order          0.480 [0.427, 0.536]  0.537   0.584
+  cnn_hmm_v4/top6                0.470 [0.418, 0.524]  0.550   0.667
+  ridge_v5/all_v5 (H1)           0.529 [0.475, 0.583]  0.531   0.119
+  cnn_hmm_v9/combined            --                    0.547   --
+  (v8, v10 and v11 numbers are not recorded in the repo; the author is
+  asked to supply them before this plan is fixed.)
+
+What eleven versions show:
+  - The only result above chance is frozen ImageNet ResNet18 features,
+    averaged per respondent, fed to a logistic regression (v1).
+  - Every model that trained a CNN on the labels (v1 CNN, v2, v3, v4) did
+    worse: about 256 labeled respondents per fold is too few to fine-tune
+    a network on a weak label.
+  - Other frozen features (v5 style statistics, DINOv2, TrOCR), extra
+    label information (v5 total-score ridge), handcrafted traits (v7),
+    stacking (v8), sequence models (v9) and subsets (v6, v10, v11) did not
+    beat v1.
+
+What has NOT been tried: adapting the backbone to handwriting WITHOUT
+using the labels. The ImageNet network was trained on photographs; v1's
+signal comes through features that were never tuned to ink on paper.
+Self-supervised training on the study's own crops (about 7,700 per fold)
+can adapt the features to handwriting while the labels stay out of it, so
+the overfitting that sank v1-v4 fine-tuning does not apply. The labels
+enter only in the same logistic regression as v1.
+
+Honest expectation: 0.56-0.62 accuracy. A gain over 0.578 is possible, not
+likely to be large, and 0.70 is not a realistic target for the primary
+set. This is the twelfth look at the same 400 respondents. The panel will
+ask how many things were tried, so v12 has one pre-declared headline,
+reported whatever it is, beside every earlier version. Nothing is tuned on
+test folds.
+
+================================================================================
+1. DESIGN (proposed; to be fixed by the author)
+================================================================================
+
+1.1 Respondents and folds
+  - folds.csv, labels.csv and the primary set (n = 320) unchanged.
+    Test set of fold f = primary-set respondents with outer_fold == f,
+    exactly as v1.
+  - Self-supervised training of fold f uses the processed crops of every
+    labeled respondent with outer_fold != f, middle band included (their
+    images are data; no label is read). Test-fold respondents' images are
+    never seen by the fold-f network. assert_no_leakage every fold, on
+    the self-supervised set as well as the logistic regression.
+
+1.2 Self-supervised adaptation (label-free, one network per outer fold)
+  - Start: torchvision resnet18, ResNet18_Weights.IMAGENET1K_V1, the
+    same input path as src/features/embeddings.py (processed crops at
+    their fixed canvas, channel repeated to 3, ImageNet mean/std).
+  - Method: SimCLR (NT-Xent loss, temperature 0.2) with a 2-layer MLP
+    projection head (512 -> 512 -> 128) that is discarded afterwards.
+  - Views: two augmented views of the same crop. Only the brief's allowed
+    augmentations (src/data/transforms.py rules): translation, brightness
+    and contrast, light Gaussian blur. Translation is widened for the
+    pretext task (up to 1/8 of each side, white fill); nothing else is
+    added. No rotation, scaling, shear, flips, erasing, stretch-resize or
+    binarization. Risk: with only these views the pretext task is easy,
+    so the adaptation may change the features little. That is reported
+    as it is.
+  - Trainable: layer3, layer4 and the head (as the brief's fine-tuning
+    rule); conv1, bn1, layer1, layer2 frozen, BatchNorm statistics of
+    frozen layers fixed.
+  - Optimizer: AdamW, lr 1e-4 backbone and 1e-3 head, weight decay 1e-4,
+    cosine schedule, 30 epochs, batch 64, crops from all three families
+    mixed in each epoch, family-balanced batches (drawing crops are
+    resized as v1 processes them).
+    Build note: the three families have different fixed canvases, so a
+    batch holds crops of one family only. Each epoch visits every crop of
+    the fold's adaptation set once; the order of the single-family
+    batches is shuffled with the seed, so the families are mixed across
+    the epoch. Nothing is resized beyond the existing processed crops. Fixed: no early stopping and no
+    epoch selection, because a label-free loss says nothing about
+    emotion and picking an epoch by a labeled score would be tuning.
+  - Seed 42 (seed.py), deterministic where torch allows.
+
+1.3 Features and headline model: lr_v12/concat
+  - Each fold's adapted network embeds every crop of its training and
+    test respondents (512-d global average pool, eval mode).
+  - From there the v1 lr_embeddings/concat recipe unchanged: participant
+    mean per family (drawing, word, cursive), three means side by side,
+    run_baselines.fit_lr with PCA, C by inner 5-fold CV on the outer-train
+    primary-set respondents, SAD when P(SAD) >= 0.5.
+
+1.4 Rows
+  - lr_v12/concat      HEADLINE (the only test)
+  - lr_v12/drawing, lr_v12/word, lr_v12/cursive   descriptive
+  - lr_embeddings/concat (v1)   quoted from the saved v1 predictions
+
+1.5 Statistics
+  - macro-F1 with accuracy, balanced accuracy, ROC-AUC, 2,000-resample
+    participant bootstrap CIs (seed 42), the majority baseline, every
+    fold, the confusion matrix.
+  - Permutation test, headline only: N = 1,000. The adapted networks are
+    label-free, so they are identical under any shuffle; each draw
+    shuffles the outer-train labels with permutation_seed(42, draw, fold)
+    and refits fit_lr on the cached v12 embeddings (inner folds stratified
+    on the true labels), test labels true. CPU only.
+  - Paired macro-F1 difference vs lr_embeddings/concat (v1), bootstrap CI.
+  - v1 remains the primary model. v2-v11 outputs are only read
+    (hash_tree snapshot before, compare after).
+
+1.6 What is NOT done
+  - No other epoch count, method, layer choice, temperature or threshold
+    is run or reported. If the run fails, the failure is reported; the
+    design is not changed to chase a number.
+  - No crop from a test-fold respondent is used to adapt that fold's
+    network, even though no label would be read.
+
+================================================================================
+2. COST
+================================================================================
+  - Self-supervised training: 5 networks x 30 epochs over about 7,700
+    crops. Estimate 25-45 min per fold on a Kaggle/Colab T4, so about 2-4
+    GPU hours in all. Each fold is cached, so a session can run one fold.
+  - Embedding, fit, permutation and report: CPU, under 1 hour.
+
+================================================================================
+3. FILES (after the design is fixed)
+================================================================================
+  EVALUATION_PROTOCOL.md          Deviation 15 (this design)
+  src/utils/config.py             V12Config (Config.adapt_v12)
+  src/features/adapt_v12.py       SimCLR adaptation per fold + embedding cache
+  src/analysis/run_v12.py         snapshot | preflight | adapt | embed |
+                                  fit | evaluate | permutation | report |
+                                  compare
+  tests/test_adapt_v12.py         synthetic: no test-fold image in
+                                  adaptation, leakage, label-free check,
+                                  permutation, end-to-end
+  notebooks/colab_adapt_v12.ipynb    bootstrap only (Colab GPU, Drive I/O
+                                  like v3-v11)
+
+================================================================================
+4. OPEN QUESTIONS FOR THE AUTHOR
+================================================================================
+  Q1. Approve section 1 as written, or change any choice, before code.
+  Q2. The v8, v10 and v11 results (headline accuracy, macro-F1, p), so
+      Deviation 15 records exactly which results had been seen.
+  Q3. GPU: Kaggle or Colab for the adaptation step.
