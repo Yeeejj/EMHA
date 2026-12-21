@@ -152,7 +152,8 @@ test folds.
   tests/test_adapt_v12.py         synthetic: no test-fold image in
                                   adaptation, leakage, label-free check,
                                   permutation, end-to-end
-  notebooks/kaggle_adapt_v12.ipynb   bootstrap only (GPU)
+  notebooks/colab_adapt_v12.ipynb    bootstrap only (Colab GPU, Drive I/O
+                                  like v3-v11)
 
 ================================================================================
 4. OPEN QUESTIONS FOR THE AUTHOR
