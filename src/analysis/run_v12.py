@@ -829,6 +829,16 @@ def step_compare(cfg=config) -> dict:
 # ---------------------------------------------------------------- CLI
 
 
+class _Tee(v9._Tee):
+    """v9's tee, but silent once the log is closed (its __del__ flushes at
+    interpreter exit, after the log file is gone)."""
+
+    def flush(self):
+        for s in self.streams:
+            if not s.closed:
+                s.flush()
+
+
 def run_step(step: str, cfg=config, n_jobs: int = 1, folds=None, device=None):
     if step == "snapshot":
         return step_snapshot(cfg)
@@ -862,7 +872,7 @@ def main(argv=None) -> int:
     path = log_path(args.step, config)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a", encoding="utf-8") as log:
-        tee = v9._Tee(sys.stdout, log)
+        tee = _Tee(sys.stdout, log)
         with contextlib.redirect_stdout(tee):
             print(f"v12 --step {args.step} | log {path}")
             try:
