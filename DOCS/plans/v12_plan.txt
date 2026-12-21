@@ -6,10 +6,11 @@ Date    : 2026-12-21
 Branch  : claude/project-thread-2mfwlx (from claude/extreme-v11, so
           Deviations 10-13 are already in the protocol; Deviation 14 is
           the v6 permutation test on claude/strength-v6-perm)
-Status  : PROPOSED. Nothing is built or run. The choices in section 1 are
-          proposals until the author fixes them in writing. No v12 code is
-          written before that, and the plan and Deviation 15 are committed
-          before any v12 code or number exists.
+Status  : PRE-REGISTERED 2026-12-21. The author approved section 1 as
+          written (project thread, 2026-12-21 15:42 UTC) before any v12
+          code existed and before any v12 number. Section 1.2's batching
+          note was added at build time; it states how "family-balanced
+          batches" is carried out and changes no choice.
 
 ================================================================================
 0. STRAIGHT TALK FIRST
@@ -88,7 +89,12 @@ test folds.
   - Optimizer: AdamW, lr 1e-4 backbone and 1e-3 head, weight decay 1e-4,
     cosine schedule, 30 epochs, batch 64, crops from all three families
     mixed in each epoch, family-balanced batches (drawing crops are
-    resized as v1 processes them). Fixed: no early stopping and no
+    resized as v1 processes them).
+    Build note: the three families have different fixed canvases, so a
+    batch holds crops of one family only. Each epoch visits every crop of
+    the fold's adaptation set once; the order of the single-family
+    batches is shuffled with the seed, so the families are mixed across
+    the epoch. Nothing is resized beyond the existing processed crops. Fixed: no early stopping and no
     epoch selection, because a label-free loss says nothing about
     emotion and picking an epoch by a labeled score would be tuning.
   - Seed 42 (seed.py), deterministic where torch allows.
