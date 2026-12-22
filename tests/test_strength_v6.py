@@ -284,3 +284,57 @@ def test_draws_flag_needs_the_permutation_step(monkeypatch):
 
 def test_permutation_is_not_part_of_all():
     assert v6.PERMUTATION not in v6.STEPS
+
+
+def test_stopped_draw_resumes_from_saved_folds(v6_root, v6_perm, perm_seed, tmp_path):
+    """A session that dies mid-draw keeps its finished (family, fold) parts,
+    and the resumed draw equals the uninterrupted one."""
+    ctx = v6.perm_mod._context(STRENGTH, config)
+    parts = tmp_path / "parts"
+    real_fit = v6.run_cnn._fit_fold
+    calls = {"n": 0}
+    stop_after = 3
+
+    def dying_fit(*args, **kwargs):
+        if calls["n"] == stop_after:
+            raise KeyboardInterrupt("session lost")
+        calls["n"] += 1
+        return real_fit(*args, **kwargs)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(v6.run_cnn, "_fit_fold", dying_fit)
+        with pytest.raises(KeyboardInterrupt):
+            v6.null_draw(ctx, 0, perm_seed, "cpu", config, parts)
+    saved = sorted(p.name for p in parts.glob("*.csv"))
+    assert len(saved) == stop_after
+    assert not list(parts.glob("*.tmp"))
+
+    calls["n"] = 0
+    with pytest.MonkeyPatch.context() as mp:
+
+        def counting_fit(*args, **kwargs):
+            calls["n"] += 1
+            return real_fit(*args, **kwargs)
+
+        mp.setattr(v6.run_cnn, "_fit_fold", counting_fit)
+        resumed = v6.null_draw(ctx, 0, perm_seed, "cpu", config, parts)
+    n_parts = config.cv.n_splits * len(config.hybrid.families)
+    assert calls["n"] == n_parts - stop_after
+    assert len(list(parts.glob("*.csv"))) == n_parts
+
+    cached = pd.read_csv(
+        v6.perm_dir(perm_seed) / "perm_0000.csv", dtype={"participant_id": str}
+    )
+    keys = ["model", "feature_set", "fold", "participant_id"]
+    a = resumed.sort_values(keys).reset_index(drop=True)
+    b = cached.sort_values(keys).reset_index(drop=True)
+    assert (a[keys].astype(str).to_numpy() == b[keys].astype(str).to_numpy()).all()
+    assert a["prob_sad"].to_numpy() == pytest.approx(b["prob_sad"].to_numpy())
+    assert (a["pred"].to_numpy() == b["pred"].to_numpy()).all()
+
+
+def test_finished_draws_keep_their_parts(v6_perm, perm_seed):
+    for perm in range(N_TEST_DRAWS):
+        parts = v6.parts_dir(perm_seed, perm)
+        n_parts = config.cv.n_splits * len(config.hybrid.families)
+        assert len(list(parts.glob("*_fold*.csv"))) == n_parts
