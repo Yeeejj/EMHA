@@ -721,6 +721,67 @@ class V11Config:
 
 
 @dataclass
+class V12Config:
+    """Score regression on stronger frozen embeddings, v12, EXPLORATORY and
+    post hoc, pre-registered -- see src/analysis/run_v12.py,
+    src/features/embeddings_v12.py and EVALUATION_PROTOCOL.md section 9,
+    Deviation 15. Never part of the primary claim; v1 stays the primary
+    model.
+
+    Backbone: frozen torchvision ConvNeXt-Tiny (weights, a
+    ConvNeXt_Tiny_Weights member; None = random init, tests only), the
+    classifier's final Linear removed -> embed_dim pooled features, cached
+    as results/<EmbeddingConfig.output_subdir>/<backbone_prefix>_<family>.npz.
+    Fold f: train = every labeled respondent outside the fold (middle band
+    included); test = the analysis set in the fold. ridge rows: scaler ->
+    PCA (EmbeddingConfig.pca_components) -> RidgeCV(ridge_alphas,
+    leave-one-out) on score_column; prob_sad = logistic((cutoff -
+    score_hat) / sd of the training scores). lr rows: run_baselines.fit_lr
+    with PCA on the label. rows are (model, prefix) pairs over
+    {ridge_model, lr_model} x feature_prefixes; headline is the only test;
+    paired_reference gets a descriptive paired macro-F1 difference.
+    earlier_results is quoted in the report. expected_* are the real
+    primary-set counts preflight requires (skipped on synthetic roots).
+    n_bootstrap and seed must equal EvalConfig.n_bootstrap and
+    TrainingConfig.seed. Listed in RunnerConfig.fingerprint_exclude: v12
+    changes no v1 result.
+    """
+
+    analysis: str = "primary"
+    score_column: str = "total_score"
+    backbone_prefix: str = "convnext_tiny"
+    weights: Optional[str] = "IMAGENET1K_V1"
+    embed_dim: int = 768
+    batch_size: int = 32
+    feature_prefixes: Tuple[str, ...] = ("convnext_tiny", "resnet18")
+    ridge_model: str = "ridge_v12"
+    lr_model: str = "lr_v12"
+    # 13 values, log-spaced half decades 1e-2 .. 1e4
+    ridge_alphas: Tuple[float, ...] = tuple(10.0 ** (k / 2) for k in range(-4, 9))
+    headline: Tuple[str, str] = ("ridge_v12", "convnext_tiny_concat")
+    paired_reference: Tuple[str, str] = ("lr_v12", "resnet18_concat")
+    n_permutations: int = 1000
+    permutation_chunk: int = 100
+    n_bootstrap: int = 2000
+    seed: int = 42
+    target_accuracy: float = 0.70
+    earlier_results: str = (
+        "v1 lr_embeddings/concat accuracy 0.578 (primary-set training only); "
+        "v7 lr_v7/v7_all accuracy 0.575, macro-F1 0.572, permutation p = 0.006"
+    )
+    expected_n_primary: int = 320
+    expected_n_happy: int = 174
+    expected_n_sad: int = 146
+    expected_majority: float = 0.544
+    output_subdir: str = "score_v12"
+    report_name: str = "EXPLORATORY_v12.txt"
+    figure_rows: str = "fig_v12_rows.png"
+    snapshot_name: str = "v12_checksums_before.txt"
+    snapshot_tops: Tuple[str, ...] = ("results", "models")
+    log_subdir: str = "logs"
+
+
+@dataclass
 class TrainingConfig:
     """Training configuration. Checkpoints are written under Config.paths.models_dir."""
 
@@ -1164,6 +1225,7 @@ class RunnerConfig:
         "hmm_v9",
         "confident_v10",
         "extreme_v11",
+        "score_v12",
     )
 
 
@@ -1285,6 +1347,7 @@ class Config:
     hmm_v9: HMMV9Config = field(default_factory=HMMV9Config)
     confident_v10: V10Config = field(default_factory=V10Config)
     extreme_v11: V11Config = field(default_factory=V11Config)
+    score_v12: V12Config = field(default_factory=V12Config)
     training: TrainingConfig = field(default_factory=TrainingConfig)
     cv: CVConfig = field(default_factory=CVConfig)
     aggregate: AggregateConfig = field(default_factory=AggregateConfig)
