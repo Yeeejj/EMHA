@@ -720,3 +720,27 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    respondents only, not the sample, and the 0.70 target (Deviation 1)
    was set for the primary set. Real results seen: all v1-v10 results;
    no v11 result exists.
+
+15. 2026-12-22 -- Exploratory analysis added after all v1-v11 results were
+   seen (numbered after Deviation 14, the v6 permutation test on
+   claude/strength-v6-perm): v12, score regression on stronger frozen
+   embeddings. A ridge regression (scaler -> PCA 64 -> RidgeCV) predicts
+   total_score, read verbatim from labels.csv and never recomputed; a
+   respondent is predicted SAD when the predicted score is at or below
+   the label cutoff 72. Labels are not changed. Features: frozen
+   torchvision ConvNeXt-Tiny (IMAGENET1K_V1) 768-dim embeddings with the
+   v1 input handling, family means concatenated. Test set: the primary
+   set (n = 320); fold f trains on every labeled respondent outside the
+   fold (middle band included) and tests the primary respondents in it;
+   folds.csv unchanged. Headline, fixed now: ridge_v12/convnext_concat.
+   Descriptive: ridge_v12/resnet18_concat, lr_v12/convnext_concat,
+   lr_v12/resnet18_concat (the 2 x 2 of target and backbone) and the
+   paired macro-F1 difference headline - lr_v12/resnet18_concat.
+   Permutation test of the headline only, N = 1,000, training
+   (score, label) pairs shuffled with permutation_seed(42, k, f).
+   Bootstrap CIs (2,000, seed 42) and the majority baseline for every
+   row. v1-v11 outputs are not changed (hash_tree snapshot and compare).
+   Pre-registration: DOCS/plans/v12_plan.txt. Reason: the author asked
+   for a better model version, choosing score regression and a stronger
+   backbone together. Real results seen: all v1-v11 results; no v12
+   result exists.

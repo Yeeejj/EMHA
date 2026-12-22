@@ -1,0 +1,79 @@
+EMHA v12 -- SCORE REGRESSION ON STRONGER FROZEN EMBEDDINGS
+PRE-REGISTRATION (written 2026-12-22, before any v12 code or number exists)
+
+STATUS
+  EXPLORATORY, POST HOC (Deviation 15). Decided after all v1-v11 results
+  were known; the twelfth look at the same respondents. Never part of the
+  primary claim; the primary model stays CNN-HMM v1. Reported in full
+  whatever the result.
+
+1. QUESTION
+  Does predicting the continuous questionnaire score (instead of the
+  HAPPY/SAD label) from stronger frozen image embeddings separate HAPPY
+  and SAD respondents on the primary set better than chance?
+
+  Two changes, neither tried in v1-v11:
+  (a) Target. A ridge regression predicts total_score (labels.csv,
+      verbatim from the export; never recomputed). A respondent is
+      predicted SAD when the predicted score is at or below the label
+      cutoff (LabelingConfig.cutoff = 72). The labels are not changed;
+      only the training target carries more information per respondent.
+  (b) Backbone. Frozen torchvision ConvNeXt-Tiny
+      (ConvNeXt_Tiny_Weights.IMAGENET1K_V1; ImageNet-1K top-1 82.5%
+      against ResNet18's 69.8%), classifier Linear removed -> 768-dim
+      pooled, layer-normed features. Same input handling as the v1
+      ResNet18 embeddings (processed crops, project eval transform, no
+      resize or crop, channel repeated to 3, ImageNet normalization).
+      Per respondent: the mean over each family's crops; the three
+      families concatenated (3 x 768 = 2304 features).
+
+2. ANALYSIS SET AND FOLDS
+  Test: the primary set (n = 320; 174 HAPPY, 146 SAD; majority 0.544).
+  Folds: folds.csv unchanged. Fold f: train = every labeled respondent
+  with outer_fold != f (middle band included: their scores are as
+  informative for a regression as anyone's); test = the primary-set
+  respondents with outer_fold == f. assert_no_leakage every fold.
+
+3. MODELS (all fit on the fold's training respondents only)
+  ridge_v12/convnext_concat   HEADLINE (the only test)
+      StandardScaler -> PCA(min(64, n_train - 1, n_features), seed + fold)
+      -> RidgeCV(alphas = 13 values log-spaced 1e-2 .. 1e4, efficient
+      leave-one-out on the training respondents) on total_score.
+      prob_sad = 1 / (1 + exp((score_hat - cutoff) / sd_train)),
+      sd_train = standard deviation of the training scores; SAD when
+      prob_sad >= 0.5, i.e. score_hat <= cutoff.
+  ridge_v12/resnet18_concat   descriptive: same, v1 ResNet18 embeddings
+  lr_v12/convnext_concat      descriptive: v1 lr_embeddings recipe
+                              (run_baselines.fit_lr, PCA) on the label
+  lr_v12/resnet18_concat      descriptive: the same on ResNet18
+  The 2 x 2 separates the two changes. No row is chosen after the run.
+
+4. STATISTICS
+  Participant-level macro-F1 (headline statistic), accuracy, balanced
+  accuracy and ROC-AUC with 2,000-resample bootstrap CIs (seed 42) and
+  the majority baseline, for every row. Paired macro-F1 difference,
+  descriptive: headline - lr_v12/resnet18_concat. Permutation test of
+  the headline only, N = 1,000: in draw k, fold f the training
+  respondents' (total_score, label) pairs are shuffled among them with
+  permutation_seed(42, k, f) and the scaler, PCA and ridge refit; test
+  respondents keep their true labels. p = (1 + #{null >= observed}) /
+  (1 + N), for macro-F1 (the test) and accuracy (descriptive).
+
+5. HOW TO READ IT (fixed now)
+  Compare accuracy with the majority baseline 0.544 and with v1
+  lr_embeddings/concat (0.578) and v7 lr_v7/v7_all (0.575). A p below
+  0.05 shows a signal; it does not show the 0.70 target (Deviation 1).
+  If the 2 x 2 shows a gain, it is descriptive and needs new data to
+  confirm.
+
+6. OUTPUTS (new files only; hash_tree snapshot before, compare after)
+  results/embeddings/convnext_tiny_{drawing,word,cursive}.npz
+  results/score_v12/primary/ (run_config.json, predictions.csv,
+    metrics.csv, per_fold.csv, confusion.csv, paired.csv,
+    permutation/, permutation.csv)
+  results/final/EXPLORATORY_v12.txt, fig_v12_rows.png
+  Every v1-v11 output is only read.
+
+7. COST
+  Embedding pass: about 9,600 crops through ConvNeXt-Tiny, minutes on a
+  Colab T4. Fit and permutation: linear models only, CPU.
