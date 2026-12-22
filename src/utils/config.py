@@ -373,6 +373,10 @@ class StrengthV6Config:
     n_bootstrap: int = 2000
     output_subdir: str = "strength_v6"
     report_name: str = "EXPLORATORY_v6_cnn_hmm.txt"
+    # Deviation 14: the section 4 CNN-path permutation test of the headline
+    # on this set (N = PermutationConfig.n_cnn, seed = TrainingConfig.seed).
+    # Draws are cached under output_subdir/permutation_subdir/seed_<seed>/.
+    permutation_subdir: str = "permutation"
 
 
 @dataclass
