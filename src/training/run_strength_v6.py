@@ -21,9 +21,10 @@ Nothing about the models changes. The analysis set StrengthV6Config.analysis
                set: N = PermutationConfig.n_cnn full retrains of the word and
                cursive CNNs and the CNN-HMM on shuffled outer-train labels
                (permutation.permutation_seed), test participants on true
-               labels, p of the pooled macro-F1. Draws are cached one by one
-               (--draws A-B caches a range and stops, for splitting the
-               ~28 GPU hours across sessions); the test runs once all exist.
+               labels, p of the pooled macro-F1. Each finished (family,
+               fold) of a draw is saved and each finished draw is cached, so
+               a stopped session resumes where it stopped (--draws A-B
+               caches a range and stops); the test runs once all exist.
 
 Folds come from the v1 folds.csv filtered to the subset, so every respondent
 keeps the outer fold it had in v1; inner splits, seeds, early stopping, HMM
@@ -230,21 +231,44 @@ def _perm_settings(seed: int, cfg=config) -> dict:
     return base
 
 
-def null_draw(ctx, perm: int, seed: int, device: str, cfg=config) -> pd.DataFrame:
+def parts_dir(seed: int, perm: int, cfg=config) -> Path:
+    """Per-fold results of one draw that is not finished yet."""
+    return perm_dir(seed, cfg) / "parts" / f"perm_{perm:04d}"
+
+
+def null_draw(
+    ctx, perm: int, seed: int, device: str, cfg=config, parts: Path | None = None
+) -> pd.DataFrame:
     """One full-retrain draw: participant predictions of the CNN-HMM rows.
 
     Per outer fold, the outer-train labels are shuffled with
     permutation_seed(seed, perm, fold); the word and cursive CNNs are
     retrained (run_cnn._fit_fold) and the CNN-HMM refit on them
     (run_hybrid._fold, save=False). Test participants keep true labels.
+
+    With `parts`, every finished (family, fold) is saved there as
+    <family>_fold<k>.csv and skipped on the next call, so a session that
+    stops mid-draw loses at most one (family, fold). Each (family, fold)
+    is seeded only by (seed, perm, fold) and its own fold seed, so a
+    resumed draw is the same draw.
     """
     manifest, _, dropped = load_tables(cfg)
     crops = []
     cfg.paths.models_dir.mkdir(parents=True, exist_ok=True)
+    if parts is not None:
+        parts.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=cfg.paths.models_dir) as tmp:
         for fold in range(cfg.cv.n_splits):
             shuffle_seed = perm_mod.permutation_seed(seed, perm, fold)
             for family in cfg.hybrid.families:
+                part_path = (
+                    None if parts is None else parts / f"{family}_fold{fold}.csv"
+                )
+                if part_path is not None and part_path.is_file():
+                    print(f"resume: permutation {perm} {family} fold {fold} done")
+                    crops.append(pd.read_csv(part_path, dtype={"participant_id": str}))
+                    continue
+                print(f"permutation {perm}: {family} fold {fold} ({device})")
                 ckpt = Path(tmp) / family / f"fold_{fold}.pth"
                 run_cnn._fit_fold(
                     family,
@@ -275,7 +299,13 @@ def null_draw(ctx, perm: int, seed: int, device: str, cfg=config) -> pd.DataFram
                     shuffle_seed=shuffle_seed,
                     save=False,
                 )
-                crops.append(part.assign(analysis=ctx.analysis, model=run_hybrid.MODEL))
+                part = part.assign(analysis=ctx.analysis, model=run_hybrid.MODEL)
+                if part_path is not None:
+                    tmp_path = part_path.with_suffix(".tmp")
+                    part.to_csv(tmp_path, index=False)
+                    tmp_path.replace(part_path)
+                    part = pd.read_csv(part_path, dtype={"participant_id": str})
+                crops.append(part)
     preds = run_hybrid._predictions(pd.concat(crops, ignore_index=True), ctx.analysis)
     return preds.assign(perm=perm)
 
@@ -292,7 +322,7 @@ def cache_draws(perms, seed: int, device: str, cfg=config) -> Path:
             print(f"resume: permutation {perm} already done")
             continue
         print(f"permutation {perm} ({i}/{len(perms)}): full retrain ({device})")
-        frame = null_draw(ctx, perm, seed, device, cfg)
+        frame = null_draw(ctx, perm, seed, device, cfg, parts_dir(seed, perm, cfg))
         tmp = path.with_suffix(".tmp")
         frame.to_csv(tmp, index=False)
         tmp.replace(path)
