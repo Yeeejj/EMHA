@@ -744,3 +744,22 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    for a better model version, choosing score regression and a stronger
    backbone together. Real results seen: all v1-v11 results; no v12
    result exists.
+
+16. 2026-12-23 -- Exploratory analysis added after all v1-v12 results were
+   seen: v13, a fixed equal-weight ensemble of the two primary-set
+   headlines with a permutation signal, lr_v7/v7_all (v7, Deviation 9) and
+   ridge_v12/convnext_tiny_concat (v12, Deviation 15). prob_sad = 0.5 x
+   each component's out-of-fold P(SAD), read unchanged; SAD at >= 0.5.
+   No weight, threshold, component or row is chosen from results; the two
+   components were fixed by their own pre-declared headlines. Test set:
+   the primary set (n = 320), folds.csv unchanged. Headline, fixed now:
+   ens_v13/v7_v12; the components and the paired macro-F1 differences
+   against each are descriptive. Permutation test of the headline only,
+   N = 1,000, each component refit per draw as in its own runner with
+   permutation_seed(42, k, f), the null P(SAD) averaged 50/50. Bootstrap
+   CIs (2,000, seed 42) and the majority baseline for every row. v1-v12
+   outputs are not changed (hash_tree snapshot and compare).
+   Pre-registration: DOCS/plans/v13_plan.txt. Reason: the author asked for
+   a version reaching at least 0.60; no design can promise that, and this
+   one is reported whatever it gives. Real results seen: all v1-v12
+   results; no v13 result exists.

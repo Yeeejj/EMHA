@@ -1,0 +1,60 @@
+EMHA v13 -- FIXED EQUAL-WEIGHT ENSEMBLE OF v7 AND v12
+PRE-REGISTRATION (written 2026-12-23, before any v13 code or number exists)
+
+STATUS
+  EXPLORATORY, POST HOC (Deviation 16). Decided after all v1-v12 results
+  were known; the thirteenth look at the same respondents. Never part of
+  the primary claim; the primary model stays CNN-HMM v1. Reported in full
+  whatever the result.
+
+1. QUESTION
+  Does averaging the two pre-declared headlines with a real permutation
+  signal on the primary set -- v7 lr_v7/v7_all (macro-F1 0.572, p = 0.006)
+  and v12 ridge_v12/convnext_tiny_concat (macro-F1 0.525, p = 0.002) --
+  separate HAPPY and SAD better than chance, and better than either alone?
+
+2. MODEL (nothing is fit; no weight, threshold or row is chosen)
+  ens_v13/v7_v12  HEADLINE (the only test)
+    prob_sad = 0.5 x P(SAD) of lr_v7/v7_all + 0.5 x P(SAD) of
+    ridge_v12/convnext_tiny_concat, both read unchanged from their
+    out-of-fold predictions.csv (results/drawing_v7/primary/,
+    results/score_v12/primary/). SAD when prob_sad >= 0.5.
+  Descriptive: the two components on the same respondents.
+  Both components are out-of-fold on the same folds.csv; v13 checks that
+  respondents, folds and labels agree row for row, and refits fold 0 of
+  each component to confirm the inputs reproduce the stored predictions.
+
+3. SET AND FOLDS
+  The primary set (n = 320; 174 HAPPY, 146 SAD; majority 0.544);
+  folds.csv unchanged. Each component keeps its own training rule (v7:
+  primary-set respondents outside the fold; v12: every labeled respondent
+  outside the fold). assert_no_leakage every fold.
+
+4. STATISTICS
+  Macro-F1 (headline statistic), accuracy, balanced accuracy and ROC-AUC
+  with 2,000-resample bootstrap CIs (seed 42) and the majority baseline
+  for every row. Paired macro-F1 differences, descriptive: ensemble -
+  lr_v7/v7_all and ensemble - ridge_v12/convnext_tiny_concat.
+  Permutation test of the headline, N = 1,000: in draw k, fold f each
+  component is refit exactly as its own runner's permutation draw does
+  (v7: training labels shuffled with permutation_seed(42, k, f), inner
+  folds stratified on true labels; v12: training (score, label) pairs
+  shuffled with permutation_seed(42, k, f)); the two null P(SAD) are
+  averaged 50/50; test labels true. p = (1 + #{null >= observed}) /
+  (1 + N), macro-F1 (the test) and accuracy (descriptive).
+
+5. HOW TO READ IT (fixed now)
+  Compare with the majority baseline 0.544 and with the two components.
+  A p below 0.05 shows a signal, not the 0.70 target (Deviation 1) and
+  not a 0.60 target. A gain over the components is descriptive.
+
+6. OUTPUTS (new files only; hash_tree snapshot before, compare after)
+  results/ensemble_v13/primary/ (run_config.json, predictions.csv,
+    metrics.csv, per_fold.csv, confusion.csv, paired.csv, permutation/,
+    permutation.csv); results/final/EXPLORATORY_v13.txt, fig_v13_rows.png.
+  Every v1-v12 output is only read. Run it when no other run writes to
+  the same output root (v12's compare listed files from a concurrent run).
+
+7. COST
+  CPU only. Fit: seconds. Permutation: 1,000 draws x 5 folds of one v7
+  logistic regression (inner CV) and one v12 ridge.
