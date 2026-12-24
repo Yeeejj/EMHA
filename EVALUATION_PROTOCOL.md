@@ -763,3 +763,23 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    a version reaching at least 0.60; no design can promise that, and this
    one is reported whatever it gives. Real results seen: all v1-v12
    results; no v13 result exists.
+
+17. 2026-12-24 -- Exploratory analysis added after all v1-v13 results were
+   seen: v14, ConvNeXt-Tiny (IMAGENET1K_V1) fine-tuned end to end on
+   total_score (verbatim from labels.csv), one model per outer fold shared
+   by all task families; last downsampling and last stage trained, the
+   rest frozen; Huber loss on the inner-train-standardized score; AdamW
+   (backbone 1e-4, head 1e-3), cosine, at most 20 epochs, early stopping
+   (patience 4) on inner-validation participant macro-F1 with SAD at a
+   predicted score <= 72; project train transform only. Test set: the
+   primary set (n = 320); fold f trains on every labeled respondent
+   outside it; folds.csv unchanged. Headline, fixed now:
+   score_v14/convnext_ft (mean over all crops); per-family rows and the
+   paired differences against v13 and v12 are descriptive. Permutation
+   test: N = 20 full retrains (minimum p 0.048), training (score, label)
+   pairs shuffled with permutation_seed(42, k, f); no p is reported if
+   fewer than 20 draws finish. Bootstrap CIs (2,000, seed 42) and the
+   majority baseline for every row. v1-v13 outputs are not changed.
+   Pre-registration: DOCS/plans/v14_plan.txt. Reason: the author asked for
+   a better version after being told v1-v13 all reached 0.57-0.58 and v14
+   is expected to as well. Real results seen: all v1-v13; no v14 result.
