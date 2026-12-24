@@ -824,6 +824,65 @@ class V13Config:
 
 
 @dataclass
+class V14Config:
+    """ConvNeXt-Tiny fine-tuned end to end on the questionnaire score, v14,
+    EXPLORATORY and post hoc, pre-registered -- see src/analysis/run_v14.py,
+    src/models/score_v14.py and EVALUATION_PROTOCOL.md section 9, Deviation
+    17. Never part of the primary claim; v1 stays the primary model.
+
+    One model per outer fold for all task families (batches hold one
+    family). weights: a ConvNeXt_Tiny_Weights member (None = random init,
+    tests only). trainable_stages: indices of model.features that train;
+    the rest stay frozen. Target: score_column standardized with the
+    inner-train mean/SD; Huber loss (huber_delta). AdamW (lr_backbone,
+    lr_head, weight_decay), cosine over max_epochs, early stopping
+    (patience) on inner-validation participant macro-F1 with SAD at a
+    predicted score <= LabelingConfig.cutoff. amp: mixed precision on
+    CUDA. Rows: (model, headline_feature_set) over all crops plus one row
+    per family. references: (model, feature_set, path under results/) for
+    the descriptive paired differences. n_permutations full retrains.
+    expected_* are the real primary-set counts (skipped on synthetic
+    roots). n_bootstrap and seed must equal EvalConfig.n_bootstrap and
+    TrainingConfig.seed. Listed in RunnerConfig.fingerprint_exclude.
+    """
+
+    analysis: str = "primary"
+    score_column: str = "total_score"
+    weights: Optional[str] = "IMAGENET1K_V1"
+    trainable_stages: Tuple[int, ...] = (6, 7)
+    embed_dim: int = 768
+    huber_delta: float = 1.0
+    lr_backbone: float = 1e-4
+    lr_head: float = 1e-3
+    weight_decay: float = 1e-4
+    max_epochs: int = 20
+    patience: int = 4
+    batch_size: int = 32
+    amp: bool = True
+    model: str = "score_v14"
+    headline_feature_set: str = "convnext_ft"
+    families: Tuple[str, ...] = ("drawing", "word", "cursive")
+    references: Tuple[Tuple[str, str, str], ...] = (
+        ("ens_v13", "v7_v12", "ensemble_v13/primary/predictions.csv"),
+        ("ridge_v12", "convnext_tiny_concat", "score_v12/primary/predictions.csv"),
+    )
+    n_permutations: int = 20
+    n_bootstrap: int = 2000
+    seed: int = 42
+    target_accuracy: float = 0.70
+    expected_n_primary: int = 320
+    expected_n_happy: int = 174
+    expected_n_sad: int = 146
+    expected_majority: float = 0.544
+    output_subdir: str = "score_v14"
+    report_name: str = "EXPLORATORY_v14.txt"
+    figure_rows: str = "fig_v14_rows.png"
+    snapshot_name: str = "v14_checksums_before.txt"
+    snapshot_tops: Tuple[str, ...] = ("results", "models")
+    log_subdir: str = "logs"
+
+
+@dataclass
 class TrainingConfig:
     """Training configuration. Checkpoints are written under Config.paths.models_dir."""
 
@@ -1269,6 +1328,7 @@ class RunnerConfig:
         "extreme_v11",
         "score_v12",
         "ensemble_v13",
+        "score_v14",
     )
 
 
@@ -1392,6 +1452,7 @@ class Config:
     extreme_v11: V11Config = field(default_factory=V11Config)
     score_v12: V12Config = field(default_factory=V12Config)
     ensemble_v13: V13Config = field(default_factory=V13Config)
+    score_v14: V14Config = field(default_factory=V14Config)
     training: TrainingConfig = field(default_factory=TrainingConfig)
     cv: CVConfig = field(default_factory=CVConfig)
     aggregate: AggregateConfig = field(default_factory=AggregateConfig)
