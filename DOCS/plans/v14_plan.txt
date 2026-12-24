@@ -1,0 +1,74 @@
+EMHA v14 -- FINE-TUNED CONVNEXT-TINY ON THE QUESTIONNAIRE SCORE
+PRE-REGISTRATION (written 2026-12-24, before any v14 code or number exists)
+
+STATUS
+  EXPLORATORY, POST HOC (Deviation 17). Decided after all v1-v13 results
+  were known; the fourteenth look at the same respondents. The author was
+  told beforehand that v1-v13 all landed at 0.57-0.58 accuracy and that
+  v14 is expected to land there too. Never part of the primary claim; the
+  primary model stays CNN-HMM v1. Reported in full whatever the result.
+
+1. QUESTION
+  Does fine-tuning the stronger backbone end to end on the continuous
+  score (v12 used it frozen) separate HAPPY and SAD on the primary set
+  better than chance?
+
+2. MODEL (one model per outer fold, shared by all three task families)
+  torchvision ConvNeXt-Tiny, ConvNeXt_Tiny_Weights.IMAGENET1K_V1. Input as
+  v12 (processed crop, project normalization undone, channel repeated to
+  3, ImageNet mean/std, fixed canvas, no resize). Stages features[0..5]
+  frozen; features[6] (last downsampling) and features[7] (last stage)
+  trained, with the classifier LayerNorm; the classifier Linear is
+  replaced by Linear(768, 1).
+  Target per crop: the respondent's total_score (labels.csv, verbatim),
+  standardized with the mean and SD of the inner-training respondents.
+  Loss: Huber (delta 1.0). AdamW, lr_backbone 1e-4, lr_head 1e-3, weight
+  decay 1e-4, cosine schedule over at most 20 epochs, batch 32 (each batch
+  one task family, since canvases differ), mixed precision on GPU.
+  Augmentation: the project train transform only (translation,
+  brightness/contrast, light blur; never rotation, scaling, shear, flips).
+  Early stopping: patience 4 on inner-validation participant macro-F1
+  (SAD when the participant's predicted score <= 72); best epoch restored.
+  Inner split: splits.inner_split (15%, seed 42 + fold) of the fold's
+  training respondents.
+
+3. SET AND FOLDS
+  Test: the primary set (n = 320; 174 HAPPY, 146 SAD; majority 0.544),
+  folds.csv unchanged. Fold f trains on every labeled respondent outside
+  the fold (middle band included, as v12). assert_no_leakage every fold
+  (outer and inner).
+
+4. PREDICTION AND ROWS
+  Participant score_hat = inner-train mean + SD x mean predicted z over
+  the participant's crops. prob_sad = logistic((72 - score_hat) / SD);
+  SAD when prob_sad >= 0.5, i.e. score_hat <= 72.
+  score_v14/convnext_ft   HEADLINE (the only test): mean over all 24 crops
+  score_v14/drawing, /word, /cursive   descriptive: one family's crops
+
+5. STATISTICS
+  Macro-F1 (headline statistic), accuracy, balanced accuracy, ROC-AUC with
+  2,000-resample bootstrap CIs (seed 42) and the majority baseline for
+  every row. Paired macro-F1 differences, descriptive: headline -
+  ens_v13/v7_v12 and headline - ridge_v12/convnext_tiny_concat.
+  Permutation test of the headline: N = 20 full retrains (the most a
+  Colab budget allows; smallest possible p = 1/21 = 0.048). In draw k,
+  fold f the training respondents' (score, label) pairs are shuffled with
+  permutation_seed(42, k, f); inner split, early stopping and training
+  all use the shuffled targets; test labels stay true. Draws resume per
+  fold. If fewer than 20 draws finish, the report says so and gives no p.
+
+6. HOW TO READ IT (fixed now)
+  Compare with 0.544, v13 (0.581) and v12 (0.575). p can be no smaller
+  than 0.048 with N = 20; a p of 0.048 means the observed macro-F1 beat
+  all 20 null draws. It does not show the 0.70 target or a 0.60 target.
+
+7. OUTPUTS (new files only; hash_tree snapshot before, compare after)
+  results/score_v14/primary/ (run_config.json, parts/, predictions.csv,
+    training.csv, metrics.csv, per_fold.csv, confusion.csv, paired.csv,
+    permutation/, permutation.csv); results/final/EXPLORATORY_v14.txt,
+    fig_v14_rows.png. No checkpoints are kept. v1-v13 outputs only read.
+
+8. COST
+  T4 GPU. One full run is five trainings; each permutation draw is
+  another five. The log prints minutes per fold; the 20 draws take
+  roughly 20 times one run and are meant to run over several sessions.
