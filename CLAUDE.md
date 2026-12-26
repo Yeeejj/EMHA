@@ -3,6 +3,12 @@ EMHA THESIS — MASTER BUILD BRIEF
 PROJECT
 Binary emotion classification (HAPPY vs SAD) from offline scanned handwriting and drawings. ~400 right-handed USC students aged 18–25 completed the FINALE assessment, designed with 4 registered psychometricians. Each participant has one label from a 24-item Likert self-report, scored in Google Sheets. Every one of a participant's 24 crops inherits that label. Models: logistic-regression baselines, frozen ResNet18 embeddings, fine-tuned ResNet18, a CNN-HMM hybrid (the titled method), and a fixed equal-weight ensemble. Evaluation is participant-level 5-fold cross-validation.
 
+PROJECT STATUS (2026-12-26)
+- Stages A–G complete; Stage H (results, chapter drafts, defense Q&A, reproducibility bundle) in progress.
+- Primary model: CNN-HMM v1 (cnn_hmm_fused/fused). Unchanged.
+- Exploratory versions v2–v15, each pre-registered as a Deviation in EVALUATION_PROTOCOL.md section 9 and reported in full (results/final/EXPLORATORY_v*.txt). v1–v13 reached 0.57–0.58 accuracy; v14 (fine-tuned ConvNeXt) 0.522, p = 0.24; v15 (v5+v7+v12 ensemble) built, not yet run.
+- Next: run v15, then write up. No further versions unless new data or a new label is available.
+
 DATA LAYOUT (repo root D:\EMHA_Thesis\EMHA-1; data root DATASET/)
 - Drawing scans: DATASET/raw-3Page/EMHA-P3_DrawingExercise_<code>.png
 - Drawing crops: DATASET/raw-3Page/D1..D4/EMHA-P3_DrawingExercise_<code>_D<k>.png
@@ -26,7 +32,7 @@ NON-NEGOTIABLES
 8. The analysis design (extreme-groups band) and EVALUATION_PROTOCOL.md are fixed before any real result. Nothing is tuned on outer test folds. Any change after the pilot is a logged Deviation.
 9. Ask me before deleting, moving, or overwriting any existing file, and before any git rm, force push, or history rewrite.
 
-ACCURACY STRATEGY (target: >= 0.75 participant-level accuracy and macro-F1 on the primary set (Deviation 1; pre-registered >= 0.70), stretch goal 0.80, measured honestly)
+ACCURACY STRATEGY (pre-registered target >= 0.70 participant-level accuracy and macro-F1 on the primary set, raised to >= 0.75 in Deviation 1; stretch 0.80. Status: not reached. Best exploratory result 0.581 accuracy, macro-F1 0.570, permutation p = 0.004 (v13, Deviation 16). All results are reported as obtained.)
 - Extreme-groups primary set: exclude the middle_band_fraction (default 0.30) of participants closest to the label cutoff. The full sample is secondary.
 - Preserve the signal: grayscale with background flattening only. No binarization, no deskew, no stretch-resize: one fixed scale factor plus white padding. Augment with translation, brightness/contrast, and light blur only. Never rotation, scaling, shear, or flips.
 - Measure baseline_angle_deg per word and cursive crop without rotating it.
@@ -63,6 +69,7 @@ HOW TO WORK ON EVERY TASK
 4. Write or update tests with the code.
 5. Run pytest -q, black --check ., and flake8, and show me the output.
 6. Show the acceptance-criteria results, then stop.
+7. If a requested change would make a result look better than the data support (tuning on test folds, changing the test set or threshold after seeing results), say so and propose an honest alternative instead.
 
 NEVER
 - Split a participant's crops across train and test, or fit any scaler, PCA, or model on test-fold participants.
