@@ -783,3 +783,20 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    Pre-registration: DOCS/plans/v14_plan.txt. Reason: the author asked for
    a better version after being told v1-v13 all reached 0.57-0.58 and v14
    is expected to as well. Real results seen: all v1-v13; no v14 result.
+
+18. 2026-12-26 -- Exploratory analysis added after all v1-v14 results were
+   seen: v15, a fixed equal-weight (1/3 each) ensemble of the stored
+   out-of-fold P(SAD) of ridge_v5/all_v5, lr_v7/v7_all and
+   ridge_v12/convnext_tiny_concat; nothing is fit for the ensemble.
+   Components chosen by a rule stated in DOCS/plans/v15_plan.txt section 2
+   (every pre-registered exploratory headline that is a linear model on
+   fixed features on the primary set), not by their scores, though all
+   scores were known. Test set: the primary set (n = 320); folds.csv
+   unchanged. Headline, fixed now: ens_v15/v5_v7_v12; components and the
+   paired differences against v13 and each component are descriptive.
+   Permutation test: N = 1,000, each component refit as its own runner's
+   draw with permutation_seed(42, k, f), test labels true. Bootstrap CIs
+   (2,000, seed 42) and the majority baseline for every row. v1-v14
+   outputs are not changed. Reason: the author asked for a better version
+   reaching at least 0.60 after being told no design can promise it and
+   v15 is expected near 0.58. Real results seen: all v1-v14; no v15 result.
