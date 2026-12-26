@@ -58,6 +58,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from sklearn.decomposition import PCA
+from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     accuracy_score,
@@ -142,21 +143,40 @@ def feature_sets(cfg) -> list:
     return out
 
 
-def fit_lr(X_train, y_train, cfg, pca: bool = False, seed: int | None = None):
-    """Best Pipeline(scaler [-> PCA] -> LR) after inner-CV choice of C.
+def fit_lr(
+    X_train,
+    y_train,
+    cfg,
+    pca: bool = False,
+    seed: int | None = None,
+    impute: str | None = None,
+    cv_labels=None,
+):
+    """Best Pipeline([imputer ->] scaler [-> PCA] -> LR) after inner-CV choice of C.
 
     The inner CV is stratified with min(inner_cv, smallest class count)
     folds over the given (outer-train) participants only; the winning C is
     refit on all of them. PCA keeps min(pca_components, smallest inner
     training size - 1, n_features) components.
+
+    impute (v7 only): a SimpleImputer strategy put first in the Pipeline, so
+    it is refit inside every inner split. cv_labels (v7 permutation draws):
+    labels used only to stratify the inner folds, e.g. the true labels when
+    y_train is shuffled. With both left at None the model is unchanged.
     """
     bcfg = cfg.baselines
     y = np.asarray(y_train)
-    n_inner = min(bcfg.inner_cv, int(np.bincount(y, minlength=2).min()))
+    strata = y if cv_labels is None else np.asarray(cv_labels)
+    n_inner = min(bcfg.inner_cv, int(np.bincount(strata, minlength=2).min()))
     if n_inner < 2:
         raise ValueError("each class needs >= 2 training participants for inner CV")
 
-    steps = [("scaler", StandardScaler())]
+    steps = []
+    if impute is not None:
+        steps.append(
+            ("imputer", SimpleImputer(strategy=impute, keep_empty_features=True))
+        )
+    steps.append(("scaler", StandardScaler()))
     if pca:
         smallest_inner_train = len(y) - math.ceil(len(y) / n_inner) - 1
         n_comp = min(bcfg.pca_components, smallest_inner_train - 1, X_train.shape[1])
@@ -177,11 +197,14 @@ def fit_lr(X_train, y_train, cfg, pca: bool = False, seed: int | None = None):
         )
     )
     pipe = Pipeline(steps)
+    cv = StratifiedKFold(n_splits=n_inner, shuffle=True, random_state=seed)
+    if cv_labels is not None:
+        cv = list(cv.split(np.zeros((len(strata), 1)), strata))
     search = GridSearchCV(
         pipe,
         {"lr__C": list(bcfg.C_grid)},
         scoring=bcfg.scoring,
-        cv=StratifiedKFold(n_splits=n_inner, shuffle=True, random_state=seed),
+        cv=cv,
         refit=True,
     )
     search.fit(np.asarray(X_train, dtype=float), y)
