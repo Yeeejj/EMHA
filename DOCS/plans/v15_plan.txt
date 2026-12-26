@@ -1,0 +1,65 @@
+EMHA v15 -- EQUAL-WEIGHT ENSEMBLE OF THE THREE LINEAR EXPLORATORY MODELS
+PRE-REGISTRATION (written 2026-12-26, before any v15 code or number exists)
+
+STATUS
+  EXPLORATORY, POST HOC (Deviation 18). Decided after all v1-v14 results
+  were known; the fifteenth look at the same respondents. The author asked
+  for "at least 60%". Before this plan the author was told that no design
+  can promise that, that v1-v14 landed at 0.52-0.58, and that v15 is
+  expected near 0.58. A design picked because it reaches 60% on these
+  respondents would be tuned on the test folds (forbidden by CLAUDE.md), so
+  this design is fixed now and reported whatever it gives. Never part of
+  the primary claim; the primary model stays CNN-HMM v1.
+
+1. QUESTION
+  Does averaging three linear models built on different frozen feature
+  families separate HAPPY and SAD on the primary set better than chance,
+  and better than v13 (two of the three)?
+
+2. COMPONENTS (fixed by a rule, not by their scores)
+  Rule: every pre-registered exploratory headline that is a linear model
+  on fixed (label-free) features, evaluated on the primary set and refit
+  on CPU. Three rows meet it:
+    ridge_v5/all_v5               results/signal_v5/primary/predictions.csv
+    lr_v7/v7_all                  results/drawing_v7/primary/predictions.csv
+    ridge_v12/convnext_tiny_concat results/score_v12/primary/predictions.csv
+  Excluded by the rule, not by results: the CNN-HMM rows (v1-v4, v9, v11:
+  not linear on fixed features), v6 (descriptive strength analysis), v8
+  (stacking, itself an ensemble), v10 (abstaining, not every respondent
+  classified), v13 (already an ensemble of v7 and v12), v14 (fine-tuned).
+  The person writing the rule knew every component's score; the rule is
+  stated so that a reader can check it does not use them.
+
+3. HEADLINE (the only test)
+  ens_v15/v5_v7_v12: prob_sad = (1/3) x each component's stored
+  out-of-fold P(SAD), read unchanged; SAD when prob_sad >= 0.5. Nothing is
+  fit for the ensemble. The three components are descriptive rows.
+  Test set: the primary set (n = 320; 174 HAPPY, 146 SAD; majority
+  0.544); folds.csv unchanged; every component must cover exactly these
+  respondents with the same folds and labels (preflight stops otherwise).
+  Preflight refits fold 0 of each component and stops if it differs from
+  the stored predictions by more than 1e-6.
+
+4. STATISTICS
+  Macro-F1 (headline statistic), accuracy, balanced accuracy, ROC-AUC with
+  2,000-resample bootstrap CIs (seed 42) and the majority baseline for
+  every row. Paired macro-F1 differences, descriptive: headline -
+  ens_v13/v7_v12 and headline - each component.
+  Permutation test of the headline: N = 1,000 draws. In draw k, fold f each
+  component is refit exactly as its own runner's draw (v5 and v12: the
+  training (score, label) pairs shuffled; v7: training labels shuffled;
+  all with permutation_seed(42, k, f)); the three null P(SAD) are averaged
+  with the same weights; test labels stay true. p = (1 + #{null >= obs}) /
+  (1 + N), for macro-F1 (headline) and accuracy.
+
+5. HOW TO READ IT (fixed now)
+  Compare with 0.544, v13 (0.581) and the components. A p below 0.05 shows
+  a signal; it does not show the 0.70 target or a 0.60 target. A v15 at or
+  above 0.60 is one more look at the same respondents and needs new data
+  to confirm.
+
+6. OUTPUTS (new files only; hash_tree snapshot before, compare after)
+  results/ensemble_v15/primary/ (run_config.json, predictions.csv,
+  metrics.csv, per_fold.csv, confusion.csv, paired.csv, permutation/,
+  permutation.csv); results/final/EXPLORATORY_v15.txt, fig_v15_rows.png.
+  v1-v14 outputs are only read. CPU only.
