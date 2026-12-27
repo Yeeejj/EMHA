@@ -933,6 +933,58 @@ class V15Config:
 
 
 @dataclass
+class V16Config:
+    """Fixed equal-weight ensemble of every pre-registered linear model on
+    fixed features, v16, EXPLORATORY and post hoc, pre-registered -- see
+    src/analysis/run_v16.py and EVALUATION_PROTOCOL.md section 9, Deviation
+    19. Never part of the primary claim; v1 stays the primary model.
+
+    components: (model, feature_set) of each row the plan's rule selects,
+    read from its runner's predictions.csv (primary-set rows only); weights
+    are fixed (sum 1). The ensemble row is (model, feature_set). reference:
+    (model, feature_set, path under results/) of v15, a descriptive paired
+    comparison. expected_* are the real primary-set counts preflight
+    requires (skipped on synthetic roots). reproduce_atol: how close a
+    refit of fold 0 must be to the stored predictions. n_bootstrap and seed
+    must equal EvalConfig.n_bootstrap and TrainingConfig.seed. Listed in
+    RunnerConfig.fingerprint_exclude.
+    """
+
+    analysis: str = "primary"
+    components: Tuple[Tuple[str, str], ...] = (
+        ("lr_handcrafted", "all"),
+        ("lr_embeddings", "concat"),
+        ("ridge_v5", "all_v5"),
+        ("lr_v7", "v7_all"),
+        ("ridge_v12", "convnext_tiny_concat"),
+    )
+    weights: Tuple[float, ...] = (1 / 5, 1 / 5, 1 / 5, 1 / 5, 1 / 5)
+    model: str = "ens_v16"
+    feature_set: str = "all_linear"
+    reference: Tuple[str, str, str] = (
+        "ens_v15",
+        "v5_v7_v12",
+        "ensemble_v15/primary/predictions.csv",
+    )
+    reproduce_atol: float = 1e-6
+    n_permutations: int = 1000
+    permutation_chunk: int = 50
+    n_bootstrap: int = 2000
+    seed: int = 42
+    target_accuracy: float = 0.70
+    expected_n_primary: int = 320
+    expected_n_happy: int = 174
+    expected_n_sad: int = 146
+    expected_majority: float = 0.544
+    output_subdir: str = "ensemble_v16"
+    report_name: str = "EXPLORATORY_v16.txt"
+    figure_rows: str = "fig_v16_rows.png"
+    snapshot_name: str = "v16_checksums_before.txt"
+    snapshot_tops: Tuple[str, ...] = ("results", "models")
+    log_subdir: str = "logs"
+
+
+@dataclass
 class TrainingConfig:
     """Training configuration. Checkpoints are written under Config.paths.models_dir."""
 
@@ -1380,6 +1432,7 @@ class RunnerConfig:
         "ensemble_v13",
         "score_v14",
         "ensemble_v15",
+        "ensemble_v16",
     )
 
 
@@ -1505,6 +1558,7 @@ class Config:
     ensemble_v13: V13Config = field(default_factory=V13Config)
     score_v14: V14Config = field(default_factory=V14Config)
     ensemble_v15: V15Config = field(default_factory=V15Config)
+    ensemble_v16: V16Config = field(default_factory=V16Config)
     training: TrainingConfig = field(default_factory=TrainingConfig)
     cv: CVConfig = field(default_factory=CVConfig)
     aggregate: AggregateConfig = field(default_factory=AggregateConfig)
