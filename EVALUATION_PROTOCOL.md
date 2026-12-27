@@ -801,7 +801,6 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    reaching at least 0.60 after being told no design can promise it and
    v15 is expected near 0.58. Real results seen: all v1-v14; no v15 result.
 
-
 19. 2026-12-27 -- Exploratory analysis added after all v1-v15 results were
    seen: v16, a fixed equal-weight (1/5 each) ensemble of the stored
    out-of-fold P(SAD) of lr_handcrafted/all, lr_embeddings/concat,
