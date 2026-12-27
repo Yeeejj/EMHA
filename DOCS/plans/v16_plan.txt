@@ -1,0 +1,72 @@
+EMHA v16 -- EQUAL-WEIGHT ENSEMBLE OF EVERY PRE-REGISTERED LINEAR MODEL
+PRE-REGISTRATION (written 2026-12-27, before any v16 code or number exists)
+
+STATUS
+  EXPLORATORY, POST HOC (Deviation 19). Decided after all v1-v15 results
+  were known; the sixteenth look at the same respondents. The author asked
+  for a better version after v15 (accuracy 0.588, macro-F1 0.577,
+  permutation p = 0.003). Before this plan the author was told that
+  CLAUDE.md's PROJECT STATUS says "No further versions unless new data or
+  a new label is available", that v13 -> v15 gained only +0.007 macro-F1,
+  and that v16 is expected near 0.57-0.59 and may score below v15. The
+  author answered "Build v16 anyway". This design is fixed now and
+  reported whatever it gives. Never part of the primary claim; the primary
+  model stays CNN-HMM v1.
+
+1. QUESTION
+  Does averaging every pre-registered linear model on fixed features
+  (the protocol's two LR baselines and the three exploratory linear
+  headlines) separate HAPPY and SAD on the primary set better than chance,
+  and better than v15 (three of the five)?
+
+2. COMPONENTS (fixed by a rule, not by their scores)
+  Rule: v15's rule widened from exploratory headlines to every
+  pre-registered row, primary protocol included, that is a linear model on
+  fixed (label-free) features, evaluated on the primary set and refit on
+  CPU. Five rows meet it:
+    lr_handcrafted/all            results/baselines/primary/predictions.csv
+    lr_embeddings/concat          results/baselines/primary/predictions.csv
+    ridge_v5/all_v5               results/signal_v5/primary/predictions.csv
+    lr_v7/v7_all                  results/drawing_v7/primary/predictions.csv
+    ridge_v12/convnext_tiny_concat results/score_v12/primary/predictions.csv
+  The two baselines are the protocol's pre-declared LR rows (the rows the
+  primary permutation test and the v1 ensemble use); their per-family rows
+  (drawing, word, cursive) are sub-analyses, not pre-declared rows, and the
+  exploratory lr_handwriting row is not pre-declared. Excluded as in v15:
+  CNN-HMM rows, v6, v8, v10, v13, v14, and v15 (an ensemble itself).
+  The person writing the rule knew every component's score.
+
+3. HEADLINE (the only test)
+  ens_v16/all_linear: prob_sad = (1/5) x each component's stored
+  out-of-fold P(SAD), read unchanged; SAD when prob_sad >= 0.5. Nothing is
+  fit for the ensemble. The five components are descriptive rows.
+  Test set: the primary set (n = 320; 174 HAPPY, 146 SAD; majority
+  0.544); folds.csv unchanged; every component must cover exactly these
+  respondents with the same folds and labels (preflight stops otherwise).
+  Preflight refits fold 0 of each component and stops if it differs from
+  the stored predictions by more than 1e-6.
+
+4. STATISTICS
+  Macro-F1 (headline statistic), accuracy, balanced accuracy, ROC-AUC with
+  2,000-resample bootstrap CIs (seed 42) and the majority baseline for
+  every row. Paired macro-F1 differences, descriptive: headline -
+  ens_v15/v5_v7_v12 and headline - each component.
+  Permutation test of the headline: N = 1,000 draws. In draw k, fold f each
+  component is refit exactly as its own permutation draw (baselines: the
+  outer-train labels shuffled as in src/analysis/permutation.py; v5 and
+  v12: the training (score, label) pairs shuffled; v7: training labels
+  shuffled; all with permutation_seed(42, k, f)); the five null P(SAD) are
+  averaged with the same weights; test labels stay true.
+  p = (1 + #{null >= obs}) / (1 + N), for macro-F1 (headline) and accuracy.
+
+5. HOW TO READ IT (fixed now)
+  Compare with 0.544, v15 (0.588) and the components. A p below 0.05 shows
+  a signal; it does not show the 0.70 target or a 0.60 target. A v16 at or
+  above 0.60 is one more look at the same respondents and needs new data
+  to confirm. A v16 below v15 is reported as it is; v15 is not replaced.
+
+6. OUTPUTS (new files only; hash_tree snapshot before, compare after)
+  results/ensemble_v16/primary/ (run_config.json, predictions.csv,
+  metrics.csv, per_fold.csv, confusion.csv, paired.csv, permutation/,
+  permutation.csv); results/final/EXPLORATORY_v16.txt, fig_v16_rows.png.
+  v1-v15 outputs are only read. CPU only.
