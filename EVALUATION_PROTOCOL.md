@@ -800,3 +800,24 @@ participants' data. Every such file must post-date the `protocol-frozen` tag.
    outputs are not changed. Reason: the author asked for a better version
    reaching at least 0.60 after being told no design can promise it and
    v15 is expected near 0.58. Real results seen: all v1-v14; no v15 result.
+
+
+19. 2026-12-27 -- Exploratory analysis added after all v1-v15 results were
+   seen: v16, a fixed equal-weight (1/5 each) ensemble of the stored
+   out-of-fold P(SAD) of lr_handcrafted/all, lr_embeddings/concat,
+   ridge_v5/all_v5, lr_v7/v7_all and ridge_v12/convnext_tiny_concat;
+   nothing is fit for the ensemble. Components chosen by a rule stated in
+   DOCS/plans/v16_plan.txt section 2 (v15's rule widened to every
+   pre-registered linear model on fixed features on the primary set,
+   primary-protocol baselines included), not by their scores, though all
+   scores were known. Test set: the primary set (n = 320); folds.csv
+   unchanged. Headline, fixed now: ens_v16/all_linear; components and the
+   paired differences against v15 and each component are descriptive.
+   Permutation test: N = 1,000, each component refit as its own
+   permutation draw with permutation_seed(42, k, f), test labels true.
+   Bootstrap CIs (2,000, seed 42) and the majority baseline for every row.
+   v1-v15 outputs are not changed. Reason: the author asked for a better
+   version after v15 and, told that CLAUDE.md's PROJECT STATUS says no
+   further versions without new data and that v16 is expected near
+   0.57-0.59, chose to build it anyway. Real results seen: all v1-v15; no
+   v16 result.
